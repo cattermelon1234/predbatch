@@ -173,5 +173,5 @@ python -m unittest discover -s tests -v
 python -m build
 ```
 
-CI runs lint, formatting, tests, the synthetic demo, and package builds on Python 3.11–3.13. See [development notes](docs/development.md) for the module layout and extension points.
+See [development notes](docs/development.md) for the module layout and extension points.
 
