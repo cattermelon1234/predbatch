@@ -1,0 +1,31 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "predbatch"
+version = "0.1.0"
+description = "Reproducible CPU experiments for predictive LLM request scheduling"
+readme = "README.md"
+requires-python = ">=3.11"
+dependencies = []
+
+[project.optional-dependencies]
+data = ["datasets>=3,<5", "transformers>=4.46,<5"]
+learn = ["torch>=2.4,<3", "transformers>=4.46,<5"]
+dev = ["ruff>=0.11,<1", "build>=1,<2"]
+
+[project.scripts]
+predbatch = "predbatch.cli:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.ruff]
+target-version = "py311"
+line-length = 100
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B"]
+ignore = ["E501"]
+

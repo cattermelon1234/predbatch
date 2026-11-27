@@ -1,0 +1,15 @@
+{
+  "hardware": "EXAMPLE ONLY: replace with measured GPU and software details",
+  "model": "EXAMPLE ONLY: replace with pinned model revision and dtype",
+  "points": [
+    {
+      "work": {"prefill_tokens": 64, "decode_tokens": 0, "prefill_attention_pairs": 2080, "decode_context_tokens": 0, "sequences": 1},
+      "duration_s": 0.003
+    },
+    {
+      "work": {"prefill_tokens": 0, "decode_tokens": 8, "prefill_attention_pairs": 0, "decode_context_tokens": 4096, "sequences": 8},
+      "duration_s": 0.002
+    }
+  ]
+}
+

@@ -1,0 +1,22 @@
+# Larger resident pool than per-iteration sequence budget: decode order matters.
+# This is an experimental admission configuration, not a claim about vLLM defaults.
+[simulation]
+max_batched_tokens = 64
+max_sequences = 8
+max_running = 32
+prefill_chunk_size = 64
+kv_blocks = 512
+block_size = 16
+prefix_caching = true
+aging_s = 0.5
+max_wait_s = 1.0
+seed = 42
+
+[timing]
+fixed_s = 0.001
+prefill_token_s = 0.00002
+decode_token_s = 0.00005
+prefill_attention_pair_s = 0.000000001
+decode_context_token_s = 0.00000001
+prediction_s = 0.00001
+
