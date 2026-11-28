@@ -1,5 +1,7 @@
 # Benchmark interpretation
 
+Historical simulator reference: the simulator implementation has been temporarily removed. The current stock-vLLM baseline instructions are in [the A100 run guide](vicuna-vllm.md). Simulator commands and profiles discussed below are retained as research notes.
+
 ## Run design
 
 Start with a pilot and sweep request rates around the point where queueing grows. Use independent trace seeds and replay each exact trace across all policies. Keep tokenization, output lengths, cache settings, timing model, capacities, measurement windows, and SLOs fixed within a comparison.

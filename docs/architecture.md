@@ -1,5 +1,7 @@
 # Simulator architecture and assumptions
 
+Historical design reference: the simulator implementation has been temporarily removed. The following describes the previous simulator, not currently available commands. For the active stock-vLLM workflow, see [the A100 run guide](vicuna-vllm.md).
+
 ## Event loop
 
 The engine tracks a virtual clock. Requests arrive at the timestamps in a saved trace. Idle time jumps directly to the next arrival. No wall-clock sleep is used.

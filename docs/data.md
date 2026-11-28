@@ -1,5 +1,7 @@
 # Data and artifact formats
 
+Historical design reference: the simulator and its catalog/trace APIs have been temporarily removed. These formats document the previous implementation. The current export format and standalone workflow are described in [the A100 run guide](vicuna-vllm.md).
+
 ## Catalog
 
 The SQLite `prompts` table indexes prompt ID, split, conversation ID, token hash, and a JSON payload. Use `Catalog` rather than relying on private SQL fields. `metadata` records schema version and preparation/generation provenance.

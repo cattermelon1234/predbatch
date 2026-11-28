@@ -2,11 +2,9 @@
 
 ## Implementation status
 
-The CPU milestone is implemented in `src/predbatch`: streaming token/length catalog preparation, saved Poisson/Gamma request traces, continuous batching, chunked prefill, finite block-based KV storage, prefix reuse, preemption/recomputation, policy comparisons, and metric reports. The execution-time model is configurable and defaults to illustrative coefficients.
+The simulator and prediction package have been temporarily removed to focus on real testing with stock vLLM. The active workflow is **standalone LMSYS/Vicuna prompt export → vLLM server → vLLM benchmark client**. See [README.md](README.md) and [the A100 run guide](docs/vicuna-vllm.md) for current commands.
 
-The working order is **token/length catalog → timestamped request trace → vanilla CPU simulation → oracle/learned comparisons**. Historical LMSYS lengths can bootstrap simulation; optional target-model collection replaces them with generated labels and captures hidden-state checkpoints. Optional MLP training/export commands support replay. Real data/model runs require the corresponding access, dependencies, and hardware.
-
-See [README.md](README.md) for runnable commands. Live vLLM integration, advanced predictor objectives, and measured GPU serving validation remain later phases. The research plan below describes the broader experiment.
+The simulator design notes, example configurations, and broader research plan below are retained as references for future work. They do not describe currently available package APIs or commands. Predictive scheduling inside vLLM remains a later phase.
 
 ## Objective
 

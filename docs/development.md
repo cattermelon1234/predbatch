@@ -1,40 +1,30 @@
 # Development
 
+The current executable workflow is a standalone Vicuna/LMSYS exporter plus the stock vLLM server and benchmark client. There is no local package to install; `pyproject.toml` contains only Ruff configuration.
+
 ## Layout
 
 ```text
-src/predbatch/
-  schema.py       validated prompt and arrival records
-  catalog.py      indexed disk-backed prompt storage
-  prepare.py      streaming first-turn dataset preparation and synthetic fixtures
-  traffic.py      seeded arrival and prompt sampling
-  cache.py        physical KV blocks, prefix identities, reference counts, LRU
-  policies.py     ordering and causal prediction lookup
-  timing.py       batch work descriptors and timing models
-  simulator.py    virtual-time execution, admission, preemption, completion
-  metrics.py      statistics and portable reports
-  learning.py     optional frozen-model collection and MLP train/export
-  cli.py          command-line workflows
-configs/          explicit analytic timing and capacity assumptions
-docs/             architecture, data formats, benchmark interpretation
-examples/         invented token records and timing profile schema
-scripts/          repeated-load experiment driver
-tests/            cache, traffic, preparation, simulator, and CLI checks
+scripts/export_vicuna_lmsys.py  self-contained prompt export and provenance
+tests/test_vicuna_export.py    offline exporter checks
+docs/vicuna-vllm.md            current A100 run instructions
+PLAN.md                       broader research plan
+configs/, examples/           historical simulator examples
 ```
+
+Other simulator documents are marked as historical references. The former simulator package and its tests/sweep driver are temporarily removed.
 
 ## Verification
 
-Use `python -m unittest discover -s tests -v`. Core tests need only the standard library. They cover hand-computed timing, arrivals during execution, cache references and eviction, prefix identity, generated-prefix reuse, chunking, no-contention behavior, memory-pressure recomputation, causal prediction availability, reporting windows, and randomized resource/token invariants.
+```bash
+python3 -m unittest discover -s tests -v
+python3 scripts/export_vicuna_lmsys.py --help
+ruff check .
+ruff format --check .
+```
 
-Use the `dev` extra for Ruff and build tools. The optional learning integration test skips when PyTorch/Transformers are unavailable. It uses a tiny randomly initialized local causal model, not a downloaded model or LMSYS content.
+The tests need only the standard library. They check first-turn formatting, exclusion of reference answers, token-based deduplication, deterministic held-out splits, context-budget filtering, atomic output behavior, provenance, and running the script outside the repository without installing a package. They do not download LMSYS or model weights.
 
-## Extension points
+Actual export requires `datasets`, `transformers`, `fschat`, `sentencepiece`, and Hugging Face authentication. Install vLLM in a fresh environment following the run guide so its serving dependencies are resolved together.
 
-- Add ordering policies in `Policy.key`, preserving causal feature availability.
-- Add calibrated timing behavior in `BatchTimer` and record its provenance.
-- Use `event_sink` to inspect batch decisions without retaining every event in RAM.
-- Add distributional/ranking heads behind the existing optional learning commands.
-- Add a pinned vLLM adapter separately; do not make the simulator import vLLM.
-
-New artifacts must retain source/model revisions, label conventions, split membership, and completion status. Do not commit downloaded datasets, access tokens, or generated model weights.
-
+Preserve model/dataset revisions, label conventions, split membership, and input checksums when extending the workflow. Keep downloaded datasets, generated answers, access tokens, and weights out of Git.
