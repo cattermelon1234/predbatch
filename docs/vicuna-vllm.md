@@ -184,3 +184,7 @@ Check successful/failed request counts before interpreting latency. Inspect gene
 
 Once the pilot succeeds, increase to 1,000 requests and sweep rates around saturation. Keep the prompt file, model, token budget, hardware, server configuration, cache/warmup procedure, and benchmark version fixed. Initial CPU simulation, predictor training, custom HTTP replay, and vLLM scheduler modification are outside these first three steps.
 
+## Plot the saved benchmark
+
+Use [the standalone plotting script](plotting.md) to visualize the existing result JSON and optional server log. Your command already saves the detailed measurements needed for distributions and request timelines; no new inference run is needed.
+

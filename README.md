@@ -37,6 +37,20 @@ Use the JSONL with Python `vllm bench serve --dataset-name custom --skip-chat-te
 
 Actual datasets, generated outputs, and model weights should remain local; generated data and results are excluded from Git.
 
+## Plot benchmark results
+
+Copy the updated standalone plot script to the node, then use the JSON saved by `--save-result --save-detailed`:
+
+```bash
+python -m pip install matplotlib
+python scripts/plot_vllm_results.py \
+  runs/vicuna-baseline/fcfs-r2-s42.json \
+  --output runs/vicuna-baseline/plots \
+  --server-log runs/vicuna-baseline/server.log
+```
+
+This writes PNG/SVG latency plots, length/latency scatter plots, a request timeline, comparison plots, and CSV tables. The optional server log adds throughput, running/waiting counts, and cache metrics over time. No model inference is repeated. See [plotting instructions and metric definitions](docs/plotting.md).
+
 ## Current scope
 
 The previous `src/predbatch` simulator/predictor package, its command-line entry point, simulator sweep script, and associated tests have been removed for now. There is no installable PredBatch package.
@@ -45,7 +59,7 @@ The previous `src/predbatch` simulator/predictor package, its command-line entry
 
 ## Development
 
-The export logic and its tests use only the Python standard library; Hugging Face and FastChat are imported only for an actual export.
+Export logic, plot-data analysis, and their offline tests use only the Python standard library. Actual export imports Hugging Face and FastChat; figure rendering requires Matplotlib.
 
 ```bash
 python3 -m unittest discover -s tests -v
