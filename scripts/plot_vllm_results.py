@@ -61,6 +61,7 @@ class Run:
     raw: dict
     requests: list[dict]
     notes: list[str]
+    output_cap: int | None = None
 
     def samples(self, metric: str) -> list[float]:
         rows = [row for row in self.requests if row["success"] is True]
@@ -86,7 +87,13 @@ class Run:
         return value * 1000
 
 
-def load_run(path: Path, label: str | None = None) -> Run:
+def parse_output_cap(value) -> int:
+    if isinstance(value, bool) or not re.fullmatch(r"[1-9][0-9]*", str(value)):
+        raise ValueError("output cap must be a positive integer")
+    return int(value)
+
+
+def load_run(path: Path, label: str | None = None, output_cap: int | None = None) -> Run:
     raw = json.loads(path.read_text())
     if not isinstance(raw, dict) or not any(
         key in raw for key in ("completed", "request_throughput", "mean_ttft_ms")
@@ -106,6 +113,22 @@ def load_run(path: Path, label: str | None = None) -> Run:
         )
     count = next(iter(sizes), 0)
     notes = []
+    saved_cap = raw.get("output_cap")
+    saved_cap = parse_output_cap(saved_cap) if saved_cap is not None else None
+    if output_cap is not None:
+        output_cap = parse_output_cap(output_cap)
+        if saved_cap is not None and output_cap != saved_cap:
+            raise ValueError(f"{path}: --output-cap conflicts with saved output_cap metadata")
+    else:
+        output_cap = saved_cap
+    if output_cap is None:
+        notes.append(
+            "Output cap is unknown; cap-hit statistics are unavailable. Save --metadata output_cap=2048 in the benchmark, or supply --output-cap for an older run. The maximum observed length is not used to infer the cap."
+        )
+    else:
+        notes.append(
+            "Cap-hit fraction counts successful measured outputs at or above the configured cap. It is a proxy for possible truncation; saved benchmark arrays do not distinguish EOS from a length stop at the boundary."
+        )
     if not count:
         notes.append(
             "No per-request samples; percentile bars use saved aggregates only. Re-run with --save-detailed for distributions and timelines."
@@ -175,7 +198,27 @@ def load_run(path: Path, label: str | None = None) -> Run:
         notes.append(
             f"Benchmark reports {raw['failed']} failed requests. Distributions include successful requests only."
         )
-    return Run(path, label or path.stem, raw, records, notes)
+    return Run(path, label or path.stem, raw, records, notes, output_cap)
+
+
+def length_summary(run: Run) -> dict:
+    values = [
+        row["output_tokens"]
+        for row in run.requests
+        if row["success"] is True and row["output_tokens"] is not None
+    ]
+    hits = sum(value >= run.output_cap for value in values) if run.output_cap else None
+    return {
+        "output_cap": run.output_cap,
+        "successful_outputs_measured": len(values),
+        "cap_hit_count": hits if values else None,
+        "cap_hit_fraction": hits / len(values) if values and hits is not None else None,
+        "min_output_tokens": min(values) if values else None,
+        "mean_output_tokens": statistics.fmean(values) if values else None,
+        "p50_output_tokens": percentile(values, 0.5) if values else None,
+        "p95_output_tokens": percentile(values, 0.95) if values else None,
+        "max_output_tokens": max(values) if values else None,
+    }
 
 
 def summary_row(run: Run) -> dict:
@@ -189,6 +232,7 @@ def summary_row(run: Run) -> dict:
         "duration_s": run.raw.get("duration"),
         "request_throughput_rps": run.raw.get("request_throughput"),
         "output_throughput_tokens_s": run.raw.get("output_throughput"),
+        **length_summary(run),
     }
     for metric, _ in METRICS:
         for statistic in ("mean", "p50", "p95", "p99"):
@@ -345,6 +389,15 @@ def plot_run(plt, run: Run, output: Path, formats: list[str], max_timeline: int)
             )
             axis.set_xlabel("Tokens")
             axis.set_ylabel("Requests")
+            if field == "output_tokens" and run.output_cap is not None:
+                stats = length_summary(run)
+                axis.axvline(
+                    run.output_cap,
+                    linestyle="--",
+                    color="#c77832",
+                    label=f"Cap {run.output_cap}; hit {stats['cap_hit_fraction']:.1%}",
+                )
+                axis.legend()
         else:
             no_data(axis)
         axis.set_title(title)
@@ -492,6 +545,11 @@ def main(argv=None) -> None:
     )
     parser.add_argument("--output", type=Path, required=True)
     parser.add_argument(
+        "--output-cap",
+        type=int,
+        help="known cap for older results without output_cap metadata; applies to every input file",
+    )
+    parser.add_argument(
         "--labels", nargs="+", help="one label per input file; defaults to filenames"
     )
     parser.add_argument(
@@ -514,7 +572,7 @@ def main(argv=None) -> None:
         parser.error("timeline limit must be positive and engine must be nonnegative")
     try:
         runs = [
-            load_run(path, args.labels[i] if args.labels else None)
+            load_run(path, args.labels[i] if args.labels else None, args.output_cap)
             for i, path in enumerate(args.results)
         ]
         result_date = str(runs[0].raw.get("date", ""))
@@ -561,6 +619,7 @@ def main(argv=None) -> None:
             write_csv(args.output / "server_metrics.csv", server)
         report = {
             "summary_csv": str(args.output / "summary.csv"),
+            "length_statistics": [{"label": run.label, **length_summary(run)} for run in runs],
             "plots": artifacts,
             "notes": {str(run.path): run.notes for run in runs},
             "server_log_scope": "Entire log, relative to its first sample; not aligned to client benchmark timestamps"

@@ -11,6 +11,7 @@ from scripts.plot_vllm_results import (
     load_run,
     load_server_log,
     main,
+    parse_output_cap,
     percentile,
     summary_row,
 )
@@ -55,6 +56,46 @@ class PlotDataTests(unittest.TestCase):
         self.assertAlmostEqual(run.statistic_ms("e2el", "p95"), 1950)
         self.assertIsNone(run.requests[2]["tpot_s"])
         self.assertEqual(summary_row(run)["failed"], 1)
+
+    def test_cap_hits_use_successful_lengths_and_explicit_metadata(self):
+        payload = detailed_result()
+        payload["output_cap"] = "3"  # vLLM metadata values are strings.
+        payload["output_lens"][1] = 3  # Failed requests must not count as hits.
+        with tempfile.TemporaryDirectory() as folder:
+            row = summary_row(self.load(folder, payload))
+        self.assertEqual(row["output_cap"], 3)
+        self.assertEqual(row["successful_outputs_measured"], 2)
+        self.assertEqual(row["cap_hit_count"], 1)
+        self.assertEqual(row["cap_hit_fraction"], 0.5)
+        self.assertEqual(row["mean_output_tokens"], 2)
+
+    def test_unknown_cap_and_missing_lengths_are_not_inferred(self):
+        with tempfile.TemporaryDirectory() as folder:
+            run = self.load(folder, detailed_result())
+            self.assertIsNone(summary_row(run)["output_cap"])
+            self.assertIsNone(summary_row(run)["cap_hit_fraction"])
+            aggregate = self.load(folder, {"completed": 200, "output_cap": "512"})
+            self.assertEqual(summary_row(aggregate)["successful_outputs_measured"], 0)
+            self.assertIsNone(summary_row(aggregate)["cap_hit_count"])
+
+    def test_explicit_cap_cli_and_conflicting_metadata(self):
+        with tempfile.TemporaryDirectory() as folder:
+            run = self.load(folder, detailed_result())
+            output = Path(folder) / "tables"
+            with contextlib.redirect_stdout(io.StringIO()):
+                main(
+                    [str(run.path), "--output", str(output), "--output-cap", "3", "--summary-only"]
+                )
+            report = json.loads((output / "plot_report.json").read_text())
+            self.assertEqual(report["length_statistics"][0]["cap_hit_fraction"], 0.5)
+            payload = detailed_result()
+            payload["output_cap"] = "3"
+            run.path.write_text(json.dumps(payload))
+            with self.assertRaisesRegex(ValueError, "conflicts"):
+                load_run(run.path, output_cap=4)
+        for invalid in (0, -1, True, 1.5, "inf", "512.0"):
+            with self.assertRaises(ValueError):
+                parse_output_cap(invalid)
 
     def test_explicit_latency_is_preferred_and_missing_latency_is_reconstructed(self):
         payload = detailed_result()

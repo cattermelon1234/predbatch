@@ -9,6 +9,7 @@ python -m pip install matplotlib
 
 python scripts/plot_vllm_results.py \
   runs/vicuna-baseline/fcfs-r2-s42.json \
+  --output-cap 512 \
   --output runs/vicuna-baseline/plots \
   --server-log runs/vicuna-baseline/server.log
 ```
@@ -27,6 +28,14 @@ Omit `--server-log` if you only have the benchmark JSON. The script uses the non
 | `server_metrics` | Optional log-derived prompt/generation throughput, running/waiting requests, KV-pool usage, and prefix-cache hit rate |
 
 `summary.csv`, per-request `requests.csv`, optional `server_metrics.csv`, and `plot_report.json` are also written. The report records missing data and interpretation notes. Plots and CSVs exclude generated answer text.
+
+## Output lengths and cap hits
+
+The output histogram marks the configured cap and the fraction reaching it. `summary.csv` and the report's `length_statistics` include the cap, successful measured output count, cap-hit count/fraction, and minimum/mean/p50/p95/maximum output length. Failed requests are excluded. The fraction's denominator is the number of successful requests with measured output lengths, which is saved explicitly; missing samples are not counted as uncapped responses.
+
+For your original run, pass `--output-cap 512` as above. For future benchmarks, add `--metadata output_cap=2048` alongside `--custom-output-len 2048`; the plotter then reads the saved metadata automatically. The plotter refuses conflicting explicit and saved caps. For mixed-cap comparisons, save metadata in each result and omit the plotter override, which applies to every input file.
+
+The cap is never inferred from the largest observed output. Without a known cap or detailed output lengths, cap-hit statistics remain unavailable. A cap hit means a successful measured length at or above the cap. It is a proxy for possible truncation, not a confirmed `finish_reason=length`: these benchmark arrays do not retain the finish reason. The observed served length is still usable, but the natural completion length may be longer.
 
 ## Data requirements and definitions
 

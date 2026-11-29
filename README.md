@@ -45,11 +45,14 @@ Copy the updated standalone plot script to the node, then use the JSON saved by 
 python -m pip install matplotlib
 python scripts/plot_vllm_results.py \
   runs/vicuna-baseline/fcfs-r2-s42.json \
+  --output-cap 512 \
   --output runs/vicuna-baseline/plots \
   --server-log runs/vicuna-baseline/server.log
 ```
 
 This writes PNG/SVG latency plots, length/latency scatter plots, a request timeline, comparison plots, and CSV tables. The optional server log adds throughput, running/waiting counts, and cache metrics over time. No model inference is repeated. See [plotting instructions and metric definitions](docs/plotting.md).
+
+For future runs, save `--metadata output_cap=2048` together with `--custom-output-len 2048`; the plotter then reads the cap automatically. See [cap-hit measurements and offered-load sweeps](docs/workload-sweeps.md) for the next experiments after the pilot.
 
 ## Current scope
 

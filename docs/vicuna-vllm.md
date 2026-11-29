@@ -155,6 +155,7 @@ vllm bench serve \
   --dataset-path data/vicuna13b-test.jsonl \
   --skip-chat-template \
   --custom-output-len 512 \
+  --metadata output_cap=512 \
   --num-prompts 200 \
   --no-oversample \
   --seed 42 \
@@ -180,9 +181,11 @@ What this measures:
 - Responses stream back; the client measures TTFT, TPOT, ITL, E2E latency, request throughput, and output-token throughput.
 - `512` is the maximum output budget. Normal EOS termination remains enabled; do not add `--ignore-eos` for this natural-termination baseline.
 
-Check successful/failed request counts before interpreting latency. Inspect generated lengths and the fraction reaching the cap. A cap-limited observation is an exact served length but a censored natural EOS length. The saved result includes generated outputs; keep it local.
+Check successful/failed request counts before interpreting latency. Inspect generated lengths and the fraction reaching the cap. A cap hit flags a potentially censored natural EOS length; the saved benchmark arrays do not distinguish EOS from a length stop at the boundary. The saved result includes generated outputs; keep it local.
 
 Once the pilot succeeds, increase to 1,000 requests and sweep rates around saturation. Keep the prompt file, model, token budget, hardware, server configuration, cache/warmup procedure, and benchmark version fixed. Initial CPU simulation, predictor training, custom HTTP replay, and vLLM scheduler modification are outside these first three steps.
+
+See [output-cap and load sweeps](workload-sweeps.md) for an initial five-point experiment and cap-hit reporting. The 512-token pilot remains a useful reference; the sweep checks caps of 512/1,024/2,048 and offered loads of 1/2/4 requests per second.
 
 ## Plot the saved benchmark
 
