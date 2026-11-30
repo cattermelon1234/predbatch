@@ -33,8 +33,24 @@ if ! .venv/bin/python -V >/dev/null 2>&1; then
 fi
 # shellcheck disable=SC1091
 source .venv/bin/activate
-if ! (cd / && python -c "import vllm, vllm._C, vllm.length_aware.oracle") 2>/dev/null ||
-   [[ "$(cd / && python -c 'import vllm; print(vllm.__file__)')" != "$PROJECT_ROOT/third_party/vllm/vllm/__init__.py" ]]; then
+vllm_ready() {
+  (cd / && python - "$PROJECT_ROOT" <<'PY'
+import sys
+from pathlib import Path
+
+import vllm
+import vllm.length_aware.oracle  # noqa: F401
+
+package = Path(vllm.__file__).resolve().parent
+expected = Path(sys.argv[1]) / "third_party" / "vllm" / "vllm"
+kernels = sorted(p.name for p in package.glob("_C*.so"))
+if package != expected.resolve() or not kernels:
+    sys.exit(f"vllm at {package}; compiled kernels: {kernels or 'none'}")
+print("vllm from", package, "kernels:", ", ".join(kernels))
+PY
+  )
+}
+if ! vllm_ready 2>/dev/null; then
   echo "Installing bundled vLLM from third_party/vllm (precompiled kernels)"
   VLLM_VERSION_OVERRIDE=0.0.0+predbatch \
   VLLM_USE_PRECOMPILED=1 \
@@ -42,7 +58,8 @@ if ! (cd / && python -c "import vllm, vllm._C, vllm.length_aware.oracle") 2>/dev
     uv pip install -e ./third_party/vllm --torch-backend=auto
 fi
 uv pip install -q fschat sentencepiece datasets pandas matplotlib
-(cd / && python -c "import vllm, vllm._C, fastchat; print('vllm from', vllm.__file__)")
+vllm_ready
+python -c "import fastchat"
 
 step "Benchmark workload ($DATASET)"
 if [[ -f "$DATASET" && -f "$DATASET.meta.json" ]]; then
