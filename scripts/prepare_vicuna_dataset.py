@@ -93,19 +93,30 @@ def prepare_conversation(record, tokenizer, conversation_factory, context_limit,
     return {"input_ids": longest, "rows": rows}, exclusions
 
 
+def in_pilot(conversation_id):
+    digest = hashlib.sha256(f"predbatch-pilot-v1:{conversation_id}".encode()).hexdigest()
+    return int(digest, 16) % 10 == 0
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--output", required=True, type=Path)
     parser.add_argument("--benchmark", type=Path, help="Existing PredBatch prompt JSONL to reserve for test")
     parser.add_argument("--limit", type=int, help="Eligible conversation limit (default 5; 0 scans all)")
-    parser.add_argument(
+    selection = parser.add_mutually_exclusive_group()
+    selection.add_argument(
         "--ten-percent-pilot", action="store_true",
         help="Scan all records and sample roughly one tenth of train and validation by conversation",
     )
+    selection.add_argument(
+        "--remaining-after-pilot", action="store_true",
+        help="Scan all records and select train and validation conversations outside the pilot",
+    )
     args = parser.parse_args()
-    if args.ten_percent_pilot and args.limit not in (None, 0):
-        parser.error("--ten-percent-pilot requires a full scan")
-    limit = args.limit if args.limit is not None else (0 if args.ten_percent_pilot else 5)
+    partitioned = args.ten_percent_pilot or args.remaining_after_pilot
+    if partitioned and args.limit not in (None, 0):
+        parser.error("Pilot and complement selections require a full scan")
+    limit = args.limit if args.limit is not None else (0 if partitioned else 5)
     if limit < 0:
         parser.error("--limit must be nonnegative")
 
@@ -132,10 +143,8 @@ def main():
             if not isinstance(conversation_id, str) or not conversation_id or conversation_id in seen_ids:
                 raise ValueError(f"Missing or duplicate conversation ID: {conversation_id}")
             seen_ids.add(conversation_id)
-            if args.ten_percent_pilot:
-                pilot_hash = hashlib.sha256(f"predbatch-pilot-v1:{conversation_id}".encode()).hexdigest()
-                if int(pilot_hash, 16) % 10 != 0:
-                    continue
+            if partitioned and in_pilot(conversation_id) != args.ten_percent_pilot:
+                continue
             job, skipped = prepare_conversation(
                 record, tokenizer, lambda: get_conv_template("vicuna_v1.1"),
                 config.max_position_embeddings, holdout,
@@ -146,7 +155,7 @@ def main():
             if job is None:
                 continue
             split = job["rows"][0]["split"]
-            if args.ten_percent_pilot and split == "test":
+            if partitioned and split == "test":
                 counts["sampled_test_excluded"] += 1
                 continue
             inputs.write(json.dumps(job) + "\n")
@@ -161,8 +170,8 @@ def main():
                 break
     if not counts["conversations"] or (limit == 0 and not counts["train"]):
         raise ValueError("Prepared corpus is empty or has no training rows")
-    if args.ten_percent_pilot and not counts["validation"]:
-        raise ValueError("Pilot has no validation rows")
+    if partitioned and not counts["validation"]:
+        raise ValueError("Selection has no validation rows")
     row_count = sum(counts[split] for split in ("train", "validation", "test"))
     manifest = {
         "dataset": DATASET, "dataset_revision": DATASET_REVISION,
@@ -179,6 +188,10 @@ def main():
         "pilot_selection": (
             "SHA256(predbatch-pilot-v1:<conversation_id>) modulo 10 equals zero; train and validation only"
             if args.ten_percent_pilot else None
+        ),
+        "complement_selection": (
+            "SHA256(predbatch-pilot-v1:<conversation_id>) modulo 10 is nonzero; train and validation only"
+            if args.remaining_after_pilot else None
         ),
         "feature_bytes": row_count * 68 * config.hidden_size * 2,
         "inputs_sha256": file_sha256(output / "inputs.jsonl"),

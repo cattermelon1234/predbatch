@@ -11,6 +11,12 @@ LMSYS conversations → standalone Vicuna prompt exporter → JSONL prompts
 
 Start with [Vicuna-13B on an A100: dataset to first benchmark](docs/vicuna-vllm.md). It includes environment setup, exact dataset formatting, pinned model download, server startup, and streaming benchmark commands.
 
+## Reproduce the dataset
+
+Use the [reproduction notebook](notebooks/reproduce_vicuna_dataset.ipynb)
+and the [audit guide](docs/reproducibility.md) to rerun the five-conversation
+smoke test, reproduce the 10% pilot, or inspect the original artifacts.
+
 ## Prepare prediction features on Lambda
 
 Follow the [Lambda extraction guide](docs/lambda-extraction.md) for the

@@ -1,0 +1,559 @@
+{
+  "hardware": {
+    "platform": "Linux x86_64",
+    "python": "3.12.16",
+    "gpu_and_driver": "NVIDIA A100-PCIE-40GB, 40960 MiB, 580.105.08"
+  },
+  "records": {
+    "prepared_smoke": {
+      "dataset": "lmsys/lmsys-chat-1m",
+      "dataset_revision": "200748d9d3cddcc9d782887541057aca0b18c5da",
+      "source_filter": {
+        "language": "English",
+        "model": "vicuna-13b"
+      },
+      "model": "lmsys/vicuna-13b-v1.5",
+      "model_revision": "c8327bf999adbd2efe2e75f6509fa01436100dc2",
+      "historical_model_revision": "unknown",
+      "template": "FastChat vicuna_v1.1",
+      "tokenizer": {
+        "use_fast": false,
+        "legacy": true
+      },
+      "label": "recorded assistant text retokenized without added BOS/EOS",
+      "split_rule": "first prompt token hash, seed 42, 80/10/10; supplied benchmark stays in test",
+      "benchmark_sha256": null,
+      "context_limit": 4096,
+      "hidden_size": 5120,
+      "limit": 5,
+      "counts": {
+        "scanned": 18,
+        "matching": 6,
+        "invalid_messages": 1,
+        "conversations": 5,
+        "prefill_tokens": 1104,
+        "train": 4,
+        "validation": 1
+      },
+      "rows": 5,
+      "feature_bytes": 3481600,
+      "inputs_sha256": "36f08f5f067caf4294ffeaf9d0cbe607b1a4a37199e6faa9eadfbf45fb4502d2",
+      "code_sha256": {
+        "prepare_vicuna_dataset.py": "64f67b5bba057b842dfeed82aafa9f283d9ed27853eb8bb69506cbdb30fdbf55",
+        "export_vicuna_lmsys.py": "2e08e877b2692500f3707e28582213fd813eed2ed6e76583b6cf24509a7f0a60"
+      },
+      "versions": {
+        "transformers": "4.57.6",
+        "fschat": "0.2.36",
+        "sentencepiece": "0.2.1",
+        "huggingface-hub": "0.36.2",
+        "pyarrow": "23.0.1"
+      }
+    },
+    "smoke_extraction": {
+      "schema": "lmsys-observed-length-prefill-v1",
+      "source": {
+        "dataset": "lmsys/lmsys-chat-1m",
+        "dataset_revision": "200748d9d3cddcc9d782887541057aca0b18c5da",
+        "source_filter": {
+          "language": "English",
+          "model": "vicuna-13b"
+        },
+        "model": "lmsys/vicuna-13b-v1.5",
+        "model_revision": "c8327bf999adbd2efe2e75f6509fa01436100dc2",
+        "historical_model_revision": "unknown",
+        "template": "FastChat vicuna_v1.1",
+        "tokenizer": {
+          "use_fast": false,
+          "legacy": true
+        },
+        "label": "recorded assistant text retokenized without added BOS/EOS",
+        "split_rule": "first prompt token hash, seed 42, 80/10/10; supplied benchmark stays in test",
+        "benchmark_sha256": null,
+        "context_limit": 4096,
+        "hidden_size": 5120,
+        "limit": 5,
+        "counts": {
+          "scanned": 18,
+          "matching": 6,
+          "invalid_messages": 1,
+          "conversations": 5,
+          "prefill_tokens": 1104,
+          "train": 4,
+          "validation": 1
+        },
+        "rows": 5,
+        "feature_bytes": 3481600,
+        "inputs_sha256": "36f08f5f067caf4294ffeaf9d0cbe607b1a4a37199e6faa9eadfbf45fb4502d2",
+        "code_sha256": {
+          "prepare_vicuna_dataset.py": "64f67b5bba057b842dfeed82aafa9f283d9ed27853eb8bb69506cbdb30fdbf55",
+          "export_vicuna_lmsys.py": "2e08e877b2692500f3707e28582213fd813eed2ed6e76583b6cf24509a7f0a60"
+        },
+        "versions": {
+          "transformers": "4.57.6",
+          "fschat": "0.2.36",
+          "sentencepiece": "0.2.1",
+          "huggingface-hub": "0.36.2",
+          "pyarrow": "23.0.1"
+        }
+      },
+      "engine_options": {
+        "model": "lmsys/vicuna-13b-v1.5",
+        "revision": "c8327bf999adbd2efe2e75f6509fa01436100dc2",
+        "tokenizer_revision": "c8327bf999adbd2efe2e75f6509fa01436100dc2",
+        "tokenizer_mode": "slow",
+        "dtype": "float16",
+        "quantization": null,
+        "runner": "pooling",
+        "convert": "embed",
+        "hf_overrides": {
+          "is_causal": true
+        },
+        "max_model_len": 4096,
+        "tensor_parallel_size": 1,
+        "max_num_seqs": 8,
+        "max_num_batched_tokens": 8192,
+        "gpu_memory_utilization": 0.85,
+        "attention_backend": "TRITON_ATTN",
+        "enable_prefix_caching": false,
+        "enable_chunked_prefill": false,
+        "worker_extension_cls": "scripts.extract_vicuna_features.FrozenModelWorker",
+        "seed": 0
+      },
+      "pooler": {
+        "task": "token_embed",
+        "pooling_type": "ALL",
+        "use_activation": false
+      },
+      "feature_dtype": "float16",
+      "stored_tail_tokens": 64,
+      "feature_convention": "final RMSNorm output; no extra L2 normalization; FP32 means rounded to FP16",
+      "tail_convention": "chronological, newest last, left zero padding; valid=min(prompt_token_count,64)",
+      "labels_are_generated_by_this_run": false,
+      "historical_stop_reason_and_censoring": "unknown",
+      "serving_equivalence": "pooling backbone; generation-path integration and comparison still required",
+      "gpu": "NVIDIA A100-PCIE-40GB",
+      "cuda": "12.9",
+      "versions": {
+        "vllm": "0.20.2+cu129",
+        "torch": "2.11.0+cu129",
+        "transformers": "4.57.6",
+        "numpy": "2.2.6",
+        "sentencepiece": "0.2.1"
+      },
+      "code_sha256": {
+        "extract_vicuna_features.py": "728603e9b27de919d848029e81aed5318985ac0069fde873c174a2caf679bf4e",
+        "vicuna_shards.py": "3ed456bd7ec11c35bbabc2ad9f18a84a0fe8e1f9d1d6b595eeab308a9d77237a",
+        "prepare_vicuna_dataset.py": "64f67b5bba057b842dfeed82aafa9f283d9ed27853eb8bb69506cbdb30fdbf55",
+        "export_vicuna_lmsys.py": "2e08e877b2692500f3707e28582213fd813eed2ed6e76583b6cf24509a7f0a60"
+      }
+    },
+    "smoke_result": {
+      "completed_conversations": 5,
+      "completed_examples": 5,
+      "this_run_conversations": 5,
+      "this_run_examples": 5,
+      "setup_and_validation_seconds": 61.991647676999946,
+      "extraction_and_save_seconds": 0.4845440699998562,
+      "examples_per_second": 10.318978828905044,
+      "conversations_per_second": 10.318978828905044,
+      "label_source": "recorded text, not generated",
+      "generated_tokens": 0
+    },
+    "smoke_causality": {
+      "packed_vs_separate": {
+        "relative_l2": 0.0,
+        "max_abs": 0.0
+      },
+      "changed_future_vs_separate": {
+        "relative_l2": 0.001343388226814568,
+        "max_abs": 0.03125
+      },
+      "last_token_norm": 69.42268371582031
+    },
+    "smoke_source_validation": {
+      "smoke_rows": [
+        {
+          "message_index": 0,
+          "split": "train",
+          "prompt_token_count": 121,
+          "response_token_count": 273,
+          "redacted": false
+        },
+        {
+          "message_index": 0,
+          "split": "validation",
+          "prompt_token_count": 76,
+          "response_token_count": 178,
+          "redacted": false
+        },
+        {
+          "message_index": 0,
+          "split": "train",
+          "prompt_token_count": 287,
+          "response_token_count": 84,
+          "redacted": false
+        },
+        {
+          "message_index": 0,
+          "split": "train",
+          "prompt_token_count": 193,
+          "response_token_count": 401,
+          "redacted": true
+        },
+        {
+          "message_index": 0,
+          "split": "train",
+          "prompt_token_count": 427,
+          "response_token_count": 71,
+          "redacted": true
+        }
+      ],
+      "additional_real_multiturn_prefix_and_label_check": [
+        {
+          "message_index": 0,
+          "split": "train",
+          "prompt_token_count": 127,
+          "response_token_count": 745,
+          "redacted": true
+        },
+        {
+          "message_index": 2,
+          "split": "train",
+          "prompt_token_count": 908,
+          "response_token_count": 339,
+          "redacted": true
+        }
+      ],
+      "feature_checks": "commit hashes, unique row keys, FP16 shape, finite values, tail alignment, last-8 and last-32 means"
+    },
+    "smoke_serving_parity": {
+      "mode": "offline vLLM generation, eager hooks, batch size one, one sampled token",
+      "cold_prompt_count": 5,
+      "cold_max_relative_l2": 0.002778945490717888,
+      "cold_details": [
+        {
+          "prompt_tokens": 121,
+          "relative_l2_by_feature": {
+            "last_token": 0.002063323510810733,
+            "mean_pool": 0.0011202574241906404,
+            "last8_pool": 0.0018305449048057199,
+            "last32_pool": 0.0013845572248101234,
+            "last64_hidden_states": 0.002170174615457654
+          }
+        },
+        {
+          "prompt_tokens": 76,
+          "relative_l2_by_feature": {
+            "last_token": 0.0019410199020057917,
+            "mean_pool": 0.001651290338486433,
+            "last8_pool": 0.002271928358823061,
+            "last32_pool": 0.001984975067898631,
+            "last64_hidden_states": 0.00254005566239357
+          }
+        },
+        {
+          "prompt_tokens": 287,
+          "relative_l2_by_feature": {
+            "last_token": 0.002021187450736761,
+            "mean_pool": 0.0012785611907020211,
+            "last8_pool": 0.002744247205555439,
+            "last32_pool": 0.0015285633271560073,
+            "last64_hidden_states": 0.002576870610937476
+          }
+        },
+        {
+          "prompt_tokens": 193,
+          "relative_l2_by_feature": {
+            "last_token": 0.002189825288951397,
+            "mean_pool": 0.0011415475746616721,
+            "last8_pool": 0.0017982781864702702,
+            "last32_pool": 0.0012719087535515428,
+            "last64_hidden_states": 0.002464102581143379
+          }
+        },
+        {
+          "prompt_tokens": 427,
+          "relative_l2_by_feature": {
+            "last_token": 0.0024109650403261185,
+            "mean_pool": 0.001678439206443727,
+            "last8_pool": 0.0025896753650158644,
+            "last32_pool": 0.001765826134942472,
+            "last64_hidden_states": 0.002778945490717888
+          }
+        }
+      ],
+      "warm_repeat": {
+        "prompt_tokens": 427,
+        "recomputed_positions": 11,
+        "first_recomputed_position": 416
+      }
+    },
+    "corpus_audit": {
+      "dataset_revision": "200748d9d3cddcc9d782887541057aca0b18c5da",
+      "benchmark_override": null,
+      "source_conversations": 1000000,
+      "matching_conversations": 374394,
+      "missing_or_duplicate_ids": 0,
+      "conversations": {
+        "train": 297349,
+        "test": 35181,
+        "no_eligible_rows": 6613,
+        "validation": 35251
+      },
+      "rows": {
+        "train": 581333,
+        "test": 69074,
+        "no_eligible_rows": 0,
+        "validation": 68871
+      },
+      "prefill_tokens": {
+        "train": 106947163,
+        "test": 12878439,
+        "no_eligible_rows": 0,
+        "validation": 13085810
+      },
+      "exclusions": {
+        "invalid_messages": 6613,
+        "prefix_exceeds_context": 19105
+      }
+    },
+    "prepared_pilot": {
+      "dataset": "lmsys/lmsys-chat-1m",
+      "dataset_revision": "200748d9d3cddcc9d782887541057aca0b18c5da",
+      "source_filter": {
+        "language": "English",
+        "model": "vicuna-13b"
+      },
+      "model": "lmsys/vicuna-13b-v1.5",
+      "model_revision": "c8327bf999adbd2efe2e75f6509fa01436100dc2",
+      "historical_model_revision": "unknown",
+      "template": "FastChat vicuna_v1.1",
+      "tokenizer": {
+        "use_fast": false,
+        "legacy": true
+      },
+      "label": "recorded assistant text retokenized without added BOS/EOS",
+      "split_rule": "first prompt token hash, seed 42, 80/10/10; supplied benchmark stays in test",
+      "benchmark_sha256": null,
+      "context_limit": 4096,
+      "hidden_size": 5120,
+      "limit": 0,
+      "counts": {
+        "scanned": 1000000,
+        "matching": 374394,
+        "sampled_test_excluded": 3503,
+        "train_conversations": 29594,
+        "conversations": 33087,
+        "prefill_tokens": 12050110,
+        "train": 57932,
+        "validation_conversations": 3493,
+        "validation": 6951,
+        "invalid_messages": 687,
+        "prefix_exceeds_context": 2373
+      },
+      "rows": 64883,
+      "pilot_selection": "SHA256(predbatch-pilot-v1:<conversation_id>) modulo 10 equals zero; train and validation only",
+      "feature_bytes": 45179330560,
+      "inputs_sha256": "ce4f74731fd351822411788bae04f6f59452716bcd35b2a7384c3b61db97b4fc",
+      "code_sha256": {
+        "prepare_vicuna_dataset.py": "a25a281c8887975625cd70160db1eb353bbd0fa3d1e2942c2a64c95c12231e52",
+        "export_vicuna_lmsys.py": "2e08e877b2692500f3707e28582213fd813eed2ed6e76583b6cf24509a7f0a60"
+      },
+      "versions": {
+        "transformers": "4.57.6",
+        "fschat": "0.2.36",
+        "sentencepiece": "0.2.1",
+        "huggingface-hub": "0.36.2",
+        "pyarrow": "23.0.1"
+      }
+    },
+    "prepared_batch_trial": {
+      "dataset": "lmsys/lmsys-chat-1m",
+      "dataset_revision": "200748d9d3cddcc9d782887541057aca0b18c5da",
+      "source_filter": {
+        "language": "English",
+        "model": "vicuna-13b"
+      },
+      "model": "lmsys/vicuna-13b-v1.5",
+      "model_revision": "c8327bf999adbd2efe2e75f6509fa01436100dc2",
+      "historical_model_revision": "unknown",
+      "template": "FastChat vicuna_v1.1",
+      "tokenizer": {
+        "use_fast": false,
+        "legacy": true
+      },
+      "label": "recorded assistant text retokenized without added BOS/EOS",
+      "split_rule": "first prompt token hash, seed 42, 80/10/10; supplied benchmark stays in test",
+      "benchmark_sha256": null,
+      "context_limit": 4096,
+      "hidden_size": 5120,
+      "limit": 0,
+      "counts": {
+        "conversations": 512,
+        "prefill_tokens": 163561,
+        "train": 858,
+        "validation": 118
+      },
+      "rows": 976,
+      "pilot_selection": "SHA256(predbatch-pilot-v1:<conversation_id>) modulo 10 equals zero; train and validation only",
+      "feature_bytes": 679608320,
+      "inputs_sha256": "4dbdc327ac219eab41c37593c2b52535611e4e6b962e12e2bdd706b4acec46cc",
+      "code_sha256": {
+        "prepare_vicuna_dataset.py": "a25a281c8887975625cd70160db1eb353bbd0fa3d1e2942c2a64c95c12231e52",
+        "export_vicuna_lmsys.py": "2e08e877b2692500f3707e28582213fd813eed2ed6e76583b6cf24509a7f0a60"
+      },
+      "versions": {
+        "transformers": "4.57.6",
+        "fschat": "0.2.36",
+        "sentencepiece": "0.2.1",
+        "huggingface-hub": "0.36.2",
+        "pyarrow": "23.0.1"
+      },
+      "benchmark_sample": {
+        "seed": 42,
+        "parent_inputs_sha256": "ce4f74731fd351822411788bae04f6f59452716bcd35b2a7384c3b61db97b4fc"
+      }
+    },
+    "pilot_extraction": {
+      "schema": "lmsys-observed-length-prefill-v1",
+      "source": {
+        "dataset": "lmsys/lmsys-chat-1m",
+        "dataset_revision": "200748d9d3cddcc9d782887541057aca0b18c5da",
+        "source_filter": {
+          "language": "English",
+          "model": "vicuna-13b"
+        },
+        "model": "lmsys/vicuna-13b-v1.5",
+        "model_revision": "c8327bf999adbd2efe2e75f6509fa01436100dc2",
+        "historical_model_revision": "unknown",
+        "template": "FastChat vicuna_v1.1",
+        "tokenizer": {
+          "use_fast": false,
+          "legacy": true
+        },
+        "label": "recorded assistant text retokenized without added BOS/EOS",
+        "split_rule": "first prompt token hash, seed 42, 80/10/10; supplied benchmark stays in test",
+        "benchmark_sha256": null,
+        "context_limit": 4096,
+        "hidden_size": 5120,
+        "limit": 0,
+        "counts": {
+          "scanned": 1000000,
+          "matching": 374394,
+          "sampled_test_excluded": 3503,
+          "train_conversations": 29594,
+          "conversations": 33087,
+          "prefill_tokens": 12050110,
+          "train": 57932,
+          "validation_conversations": 3493,
+          "validation": 6951,
+          "invalid_messages": 687,
+          "prefix_exceeds_context": 2373
+        },
+        "rows": 64883,
+        "pilot_selection": "SHA256(predbatch-pilot-v1:<conversation_id>) modulo 10 equals zero; train and validation only",
+        "feature_bytes": 45179330560,
+        "inputs_sha256": "ce4f74731fd351822411788bae04f6f59452716bcd35b2a7384c3b61db97b4fc",
+        "code_sha256": {
+          "prepare_vicuna_dataset.py": "a25a281c8887975625cd70160db1eb353bbd0fa3d1e2942c2a64c95c12231e52",
+          "export_vicuna_lmsys.py": "2e08e877b2692500f3707e28582213fd813eed2ed6e76583b6cf24509a7f0a60"
+        },
+        "versions": {
+          "transformers": "4.57.6",
+          "fschat": "0.2.36",
+          "sentencepiece": "0.2.1",
+          "huggingface-hub": "0.36.2",
+          "pyarrow": "23.0.1"
+        }
+      },
+      "engine_options": {
+        "model": "lmsys/vicuna-13b-v1.5",
+        "revision": "c8327bf999adbd2efe2e75f6509fa01436100dc2",
+        "tokenizer_revision": "c8327bf999adbd2efe2e75f6509fa01436100dc2",
+        "tokenizer_mode": "slow",
+        "dtype": "float16",
+        "quantization": null,
+        "runner": "pooling",
+        "convert": "embed",
+        "hf_overrides": {
+          "is_causal": true
+        },
+        "max_model_len": 4096,
+        "tensor_parallel_size": 1,
+        "max_num_seqs": 32,
+        "max_num_batched_tokens": 8192,
+        "gpu_memory_utilization": 0.85,
+        "attention_backend": "TRITON_ATTN",
+        "enable_prefix_caching": false,
+        "enable_chunked_prefill": false,
+        "worker_extension_cls": "scripts.extract_vicuna_features.FrozenModelWorker",
+        "seed": 0
+      },
+      "pooler": {
+        "task": "token_embed",
+        "pooling_type": "ALL",
+        "use_activation": false
+      },
+      "feature_dtype": "float16",
+      "stored_tail_tokens": 64,
+      "feature_convention": "final RMSNorm output; no extra L2 normalization; FP32 means rounded to FP16",
+      "tail_convention": "chronological, newest last, left zero padding; valid=min(prompt_token_count,64)",
+      "labels_are_generated_by_this_run": false,
+      "historical_stop_reason_and_censoring": "unknown",
+      "serving_equivalence": "pooling backbone; generation-path integration and comparison still required",
+      "gpu": "NVIDIA A100-PCIE-40GB",
+      "cuda": "12.9",
+      "versions": {
+        "vllm": "0.20.2+cu129",
+        "torch": "2.11.0+cu129",
+        "transformers": "4.57.6",
+        "numpy": "2.2.6",
+        "sentencepiece": "0.2.1"
+      },
+      "code_sha256": {
+        "extract_vicuna_features.py": "728603e9b27de919d848029e81aed5318985ac0069fde873c174a2caf679bf4e",
+        "vicuna_shards.py": "3ed456bd7ec11c35bbabc2ad9f18a84a0fe8e1f9d1d6b595eeab308a9d77237a",
+        "prepare_vicuna_dataset.py": "a25a281c8887975625cd70160db1eb353bbd0fa3d1e2942c2a64c95c12231e52",
+        "export_vicuna_lmsys.py": "2e08e877b2692500f3707e28582213fd813eed2ed6e76583b6cf24509a7f0a60"
+      }
+    },
+    "pilot_batch_comparison": {
+      "trials": {
+        "8": {
+          "completed_conversations": 512,
+          "completed_examples": 976,
+          "this_run_conversations": 512,
+          "this_run_examples": 976,
+          "setup_and_validation_seconds": 80.78939594400026,
+          "extraction_and_save_seconds": 57.66226712600019,
+          "examples_per_second": 16.92614683129441,
+          "conversations_per_second": 8.879290141006905,
+          "label_source": "recorded text, not generated",
+          "generated_tokens": 0
+        },
+        "32": {
+          "completed_conversations": 512,
+          "completed_examples": 976,
+          "this_run_conversations": 512,
+          "this_run_examples": 976,
+          "setup_and_validation_seconds": 83.05250765500023,
+          "extraction_and_save_seconds": 55.57220848099996,
+          "examples_per_second": 17.56273552334514,
+          "conversations_per_second": 9.213238307328597,
+          "label_source": "recorded text, not generated",
+          "generated_tokens": 0
+        }
+      },
+      "compared_feature_rows": 32,
+      "max_feature_relative_l2": {
+        "last_token": 0.0019181654788553715,
+        "mean_pool": 0.000964383187238127,
+        "last8_pool": 0.0019753973465412855,
+        "last32_pool": 0.0013430551625788212,
+        "last64_hidden_states": 0.0024162093177437782
+      },
+      "chosen_batch_size": 32
+    }
+  }
+}

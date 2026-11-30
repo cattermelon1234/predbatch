@@ -1,0 +1,262 @@
+{
+  "primary": {
+    "base_model": "mlp_last_token",
+    "train_rows": 57932,
+    "validation_rows": 6951,
+    "folds": 5,
+    "group": "conversation_id",
+    "seed": 42,
+    "base_epochs_per_fold": 2,
+    "baseline_manifest_sha256": "f3b4d9956be697e331b2efa784827711ba1a1e17c9d9a905ca20835ced3db41d",
+    "baseline_predictions_sha256": "abbe142be6845bcca1dfc9ab8f5b849d9f17ca9a9db6c09f238ecf7e14f24b82",
+    "code_sha256": "7b07fba06640901dd5238ed8675ca23d9753baf68b04b005e027758c1a6aae88",
+    "base_oof": {
+      "r2": 0.6607745885848999,
+      "mse": 12208.3583984375,
+      "mae": 74.80943298339844
+    },
+    "validation_metrics": [
+      {
+        "model": "calibration only",
+        "residual_r2": 0.0021036501612387015,
+        "r2": 0.6803396615979521,
+        "mse": 11000.894450332815,
+        "mae": 73.28967297030661,
+        "mse_reduction_percent": 0.222435946437316
+      },
+      {
+        "model": "uncorrected",
+        "residual_r2": -0.00012099742889404297,
+        "r2": 0.6796270608901978,
+        "mse": 11025.4189453125,
+        "mae": 73.98322296142578,
+        "mse_reduction_percent": 0.0
+      },
+      {
+        "model": "train residual bias",
+        "residual_r2": -0.00020110607147216797,
+        "r2": 0.6796013712882996,
+        "mse": 11026.3017578125,
+        "mae": 74.00408172607422,
+        "mse_reduction_percent": -0.008007065349424636
+      },
+      {
+        "model": "MLP: last8_pool",
+        "residual_r2": -0.01792213888947458,
+        "r2": 0.6746552165173503,
+        "mse": 11196.520785001092,
+        "mae": 74.841710102443,
+        "mse_reduction_percent": -1.5518851531835631,
+        "best_epoch": 1,
+        "epochs_evaluated": 12
+      },
+      {
+        "model": "ridge: last8_pool",
+        "residual_r2": -0.04582403004051261,
+        "r2": 0.6671338289399522,
+        "mse": 11455.364253892545,
+        "mae": 76.11257648368374,
+        "mse_reduction_percent": -3.899582507591126
+      },
+      {
+        "model": "ridge: last32_pool",
+        "residual_r2": -0.06212313218152765,
+        "r2": 0.6620069251244601,
+        "mse": 11631.803182829357,
+        "mae": 76.4623934191764,
+        "mse_reduction_percent": -5.49987479409717
+      },
+      {
+        "model": "MLP: last8_pool + last32_pool + mean_pool",
+        "residual_r2": -0.07158538891726862,
+        "r2": 0.6583086733594483,
+        "mse": 11759.076017241745,
+        "mae": 77.11783855507478,
+        "mse_reduction_percent": -6.654233055163505,
+        "best_epoch": 3,
+        "epochs_evaluated": 12
+      },
+      {
+        "model": "ridge: mean_pool",
+        "residual_r2": -0.1137500015032391,
+        "r2": 0.6448539063908747,
+        "mse": 12222.112726816084,
+        "mae": 79.2958228966688,
+        "mse_reduction_percent": -10.853952919515697
+      },
+      {
+        "model": "ridge: last8_pool + last32_pool",
+        "residual_r2": -0.1430176047051932,
+        "r2": 0.6392835577887354,
+        "mse": 12413.812508309215,
+        "mae": 80.25036010519653,
+        "mse_reduction_percent": -12.592660377653896
+      },
+      {
+        "model": "ridge: last8_pool + mean_pool",
+        "residual_r2": -0.18400400834561315,
+        "r2": 0.6255555529871349,
+        "mse": 12886.25251319379,
+        "mae": 82.59385386066333,
+        "mse_reduction_percent": -16.877667661530715
+      },
+      {
+        "model": "ridge: last32_pool + mean_pool",
+        "residual_r2": -0.21031912426387023,
+        "r2": 0.6182349527631041,
+        "mse": 13138.18602105474,
+        "mae": 82.96368647460548,
+        "mse_reduction_percent": -19.1626920139891
+      },
+      {
+        "model": "ridge: last8_pool + last32_pool + mean_pool",
+        "residual_r2": -0.30403517879517516,
+        "r2": 0.591767380054357,
+        "mse": 14049.049643301252,
+        "mae": 86.88153476297997,
+        "mse_reduction_percent": -27.424179643298373
+      }
+    ]
+  },
+  "strong_ridge": {
+    "base_model": "mlp_last_token",
+    "train_rows": 57932,
+    "validation_rows": 6951,
+    "folds": 5,
+    "group": "conversation_id",
+    "seed": 42,
+    "base_epochs_per_fold": 2,
+    "baseline_manifest_sha256": "f3b4d9956be697e331b2efa784827711ba1a1e17c9d9a905ca20835ced3db41d",
+    "baseline_predictions_sha256": "abbe142be6845bcca1dfc9ab8f5b849d9f17ca9a9db6c09f238ecf7e14f24b82",
+    "crossfit_prediction_source_sha256": "9d442c3abe3181786b0f1833174cb8eedd8e316fc08efe62cf552796a0a23403",
+    "code_sha256": "4871abf972599907f1ca2d6f567a4a334c4d7e9bd67999040ae5e0bfe158e20d",
+    "base_oof": {
+      "r2": 0.6607745885848999,
+      "mse": 12208.3583984375,
+      "mae": 74.80943298339844
+    },
+    "validation_metrics": [
+      {
+        "model": "ridge: last32_pool",
+        "residual_r2": 0.005735554894413686,
+        "r2": 0.6818053813488822,
+        "mse": 10950.452695955793,
+        "mae": 73.3377137265598,
+        "mse_reduction_percent": 0.6799401431233476,
+        "ridge_penalty": 1.0
+      },
+      {
+        "model": "ridge: mean_pool",
+        "residual_r2": 0.004336415279257433,
+        "r2": 0.6811939359563028,
+        "mse": 10971.495175794029,
+        "mae": 73.43657253759577,
+        "mse_reduction_percent": 0.4890859003720438,
+        "ridge_penalty": 1.0
+      },
+      {
+        "model": "ridge: last8_pool",
+        "residual_r2": 0.0031576857794353153,
+        "r2": 0.6810676257173032,
+        "mse": 10975.842057281356,
+        "mae": 73.48869265700623,
+        "mse_reduction_percent": 0.4496599020595182,
+        "ridge_penalty": 1.0
+      },
+      {
+        "model": "calibration only",
+        "residual_r2": 0.0021036501612387015,
+        "r2": 0.6803396615979521,
+        "mse": 11000.894450332815,
+        "mae": 73.28967297030661,
+        "mse_reduction_percent": 0.222435946437316,
+        "ridge_penalty": 0.01
+      },
+      {
+        "model": "ridge: last8_pool + last32_pool",
+        "residual_r2": -4.0354873499515165e-05,
+        "r2": 0.680239026556599,
+        "mse": 11004.357737249999,
+        "mae": 73.64867127328618,
+        "mse_reduction_percent": 0.19102410681143267,
+        "ridge_penalty": 1.0
+      },
+      {
+        "model": "ridge: last32_pool + mean_pool",
+        "residual_r2": -0.0005179349492459018,
+        "r2": 0.6799276017154503,
+        "mse": 11015.07521262969,
+        "mae": 73.6790100332499,
+        "mse_reduction_percent": 0.09381713959456528,
+        "ridge_penalty": 1.0
+      },
+      {
+        "model": "uncorrected",
+        "residual_r2": -0.00012099742889404297,
+        "r2": 0.6796270608901978,
+        "mse": 11025.4189453125,
+        "mae": 73.98322296142578,
+        "mse_reduction_percent": 0.0
+      },
+      {
+        "model": "train residual bias",
+        "residual_r2": -0.00020110607147216797,
+        "r2": 0.6796013712882996,
+        "mse": 11026.3017578125,
+        "mae": 74.00408172607422,
+        "mse_reduction_percent": -0.008007065349424636
+      },
+      {
+        "model": "ridge: last8_pool + mean_pool",
+        "residual_r2": -0.0023194634533563185,
+        "r2": 0.6795360385628968,
+        "mse": 11028.550593821536,
+        "mae": 73.83165517739741,
+        "mse_reduction_percent": -0.02840389580267555,
+        "ridge_penalty": 1.0
+      },
+      {
+        "model": "ridge: last8_pool + last32_pool + mean_pool",
+        "residual_r2": -0.00709024583216844,
+        "r2": 0.6781389801340598,
+        "mse": 11076.629415214926,
+        "mae": 74.05370780057702,
+        "mse_reduction_percent": -0.4644764081658703,
+        "ridge_penalty": 1.0
+      }
+    ]
+  },
+  "best_pooled_correction": {
+    "model": "ridge: last32_pool",
+    "residual_r2": 0.005735554894413686,
+    "r2": 0.6818053813488822,
+    "mse": 10950.452695955793,
+    "mae": 73.3377137265598,
+    "mse_reduction_percent": 0.6799401431233476,
+    "ridge_penalty": 1.0
+  },
+  "paired_conversation_bootstrap": {
+    "resamples": 2000,
+    "seed": 42,
+    "versus_original": {
+      "mse_reduction_percent": 0.6799346823935459,
+      "interval_95_percent": [
+        -0.160213269798114,
+        1.5017470927211936
+      ]
+    },
+    "versus_calibration": {
+      "mse_reduction_percent": 0.45852412600060344,
+      "interval_95_percent": [
+        -0.39801330872222207,
+        1.3047890555701134
+      ]
+    },
+    "note": "Exploratory interval for the selected candidate; validation was also used to choose it."
+  },
+  "long_reply_actual_minus_predicted_mean": {
+    "rows": 405,
+    "uncorrected": 148.00998019936645,
+    "corrected": 132.74472197554545
+  }
+}

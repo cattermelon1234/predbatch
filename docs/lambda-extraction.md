@@ -117,6 +117,31 @@ Choose the configuration before starting the full pilot extraction. Use
 pilot validation to evaluate the trained head and reserve test for the
 final vLLM comparison.
 
+## Expand the pilot to all train and validation rows
+
+After the pilot passes validation, `--remaining-after-pilot` selects the other
+conversations using the same hash and split rules. It keeps existing pilot
+features in place and writes a separate set of shards. The original Lambda
+run uses this command from a fixed code copy under `$WORK/remaining90-code`:
+
+```bash
+export PYTHON="$HOME/predbatch/.venv/bin/python"
+bash "$WORK/remaining90-code/scripts/run_vicuna_remaining.sh"
+```
+
+The runner requires the completed pilot and the pinned `corpus-size-audit.json`.
+It verifies that the prepared partitions are disjoint and cover the audited
+training and validation counts before extracting at batch size 32. The original
+detached session logs to `$WORK/remaining90-run.log`. It leaves test out of both
+partitions. For training, read `features-pilot10` and `features-remaining90`;
+their shard names are local to their directories.
+
+After `remaining90-exit-status` reads `0` and
+`features-remaining90/validation.json` exists, the instance can be terminated
+while keeping its named persistent filesystem. Attach the filesystem to a
+replacement instance at launch in the same workspace and region.
+[Lambda filesystem billing](https://docs.lambda.com/public-cloud/billing/#filesystems)
+
 ## Scaling after review
 
 Prepare with `--limit 0` in a fresh directory to count the full corpus and

@@ -1,0 +1,128 @@
+# PredBatch collaborator handoff
+
+## Setup
+
+1. Get the current **predbatch** code snapshot and its Git revision from the project owner. The training scripts and notebooks may be ahead of the default branch.
+2. Create an SSH key for the transfer. Send the owner the `.pub` file and keep the private key on your machine. The owner will set up [read-only download access](#lambda-owner-setup) and send you the Lambda hostname and SSH host fingerprint.
+
+   ```bash
+   mkdir -p "$HOME/.ssh"
+   ssh-keygen -t ed25519 -f "$HOME/.ssh/predbatch_reader"
+   ```
+
+3. Download the pilot onto the machine where you want to train. Allow about 42 GiB for the complete pilot. At the first connection, compare the displayed host fingerprint with the owner's.
+
+   ```bash
+   mkdir -p "$HOME/predbatch-data"
+   cd "$HOME/predbatch-data"
+   sftp -o IdentitiesOnly=yes -i "$HOME/.ssh/predbatch_reader" predbatch_reader@LAMBDA_HOST
+   ```
+
+   At the SFTP prompt, download the pilot. If the transfer is interrupted, repeat with `get -aR /features-pilot10` to resume from the same snapshot.
+
+   ```text
+   get -R /features-pilot10
+   quit
+   ```
+
+4. From the repo root, create a Python 3.12 environment and open [the training notebook](../notebooks/vicuna_length_model.ipynb) in VS Code with that environment as its kernel. Set `FEATURE_DIR` in the first code cell to the downloaded `features-pilot10` directory, or start your notebook session with `PREDBATCH_FEATURE_DIR` already set. Head training runs on CPU using the saved features. The Lambda instance needs to be running during the transfer.
+
+   ```bash
+   python3.12 -m venv .venv-training
+   source .venv-training/bin/activate
+   python -m pip install numpy==2.2.6 pandas==3.1.1 matplotlib==3.11.2 \
+     scikit-learn==1.9.1 ipykernel==7.4.0 torch threadpoolctl
+   export PREDBATCH_FEATURE_DIR="$HOME/predbatch-data/features-pilot10"
+   ```
+
+The notebook previews labels and features by default. For a reference training run, use a fresh output directory and record the installed package versions alongside your results.
+
+```bash
+python -m scripts.train_vicuna_baselines \
+  --data "$PREDBATCH_FEATURE_DIR" --output "$HOME/predbatch-data/baselines-repro"
+```
+
+## Project context to paste into an LLM
+
+```text
+I am working on PredBatch, a research project about predicting decode length for vLLM scheduling. Help me train and evaluate a small prediction head using the existing Vicuna features. Read the repo's current scripts before proposing changes. Use Python and favor short, reproducible experiments. I will supply the local feature directory and the code snapshot separately.
+
+Project goal
+We want to compare stock vLLM with a length-aware scheduler for the same frozen Vicuna model. The pipeline is stock vLLM baseline → vLLM feature extraction → decode-length head → scheduler integration → matched serving benchmark. The head makes one prediction per request after prefill. The scheduler can use it to group requests with similar expected decode lengths and make admission decisions. Actual EOS and generation limits govern completion. Keep workload, model, decoding, GPU, cache settings and other vLLM configuration matched between baseline and experiment. Measure TTFT, TPOT, throughput/SLO goodput and KV preemptions. No CPU simulator is planned.
+
+Data and split
+The source is lmsys/lmsys-chat-1m at revision 200748d9d3cddcc9d782887541057aca0b18c5da. Filter to English and model == "vicuna-13b". Keep every eligible user turn followed by a recorded assistant reply. Inputs are full FastChat vicuna_v1.1 prefixes through the current user turn and assistant generation marker. Earlier chat turns remain in the prefix. Prefixes over 4,096 tokens are excluded while eligible earlier turns are kept.
+
+Train/validation/test is approximately 80/10/10. The split hashes the first rendered prompt's token IDs and groups equal first prompts so their conversations stay together. Explicit baseline holdouts also go to test. The pilot hash SHA256("predbatch-pilot-v1:<conversation_id>") modulo 10 == 0 selects roughly 10% of the train and validation conversations, with all their eligible turns. The completed pilot has 57,932 train and 6,951 validation rows (64,883 total) across 224 shards. The complementary extraction has its own directory, features-remaining90. Once both are validated, load them as separate shard roots and combine by their existing split and example keys. Shard filenames can recur across roots. Keep test reserved for the final serving comparison.
+
+Labels and feature extraction
+The regression target, response_token_count, is the length of the historical LMSYS assistant reply under the Vicuna tokenizer with add_special_tokens=False. The dataset label identifies Vicuna-13B but lacks an exact source checkpoint or serving recipe. We use the explicitly selected unquantized lmsys/vicuna-13b-v1.5, revision c8327bf999adbd2efe2e75f6509fa01436100dc2, as the feature extractor. Historical lengths can differ from lengths generated by our served configuration.
+
+Extraction uses the final post-RMSNorm hidden activations in vLLM 0.20.2 (FP16, A100 40 GB). One causal forward through the longest eligible prefix per conversation supplies features at each eligible turn boundary. The artifact includes four 5,120-element vectors per example, last_token, mean_pool (whole prompt), last8_pool and last32_pool. It also includes last64_hidden_states, a [64, 5120] FP16 matrix in chronological order with left zero-padding where needed. The valid token count is min(prompt_token_count, 64). The head consumes hidden activations rather than vocabulary scores. Training on these saved features requires no base-model weights or prefill GPU.
+
+Reading the pilot
+A feature directory contains manifest.json, validation.json and matching part-*.jsonl, part-*.npz and part-*.json commit markers. The JSONL tables contain conversation_id, message_index, split, prompt_token_count, response_token_count, redacted and a feature_ref pointing to a shard and array row. The primary key is (conversation_id, message_index). Keep references and labels together when filtering. Use scripts/vicuna_training_data.py. load_labels() returns a DataFrame and load_pooled_vectors(..., feature="last_token") returns a label-aligned [N, 5120] float32 array. Read only the feature family you need. For the sequence features, process one shard at a time and mask padding. The handoff uses derived features and labels. The source dataset is gated and anyone independently reproducing extraction should acquire their own access.
+
+Pilot reference results
+On the fixed validation split, last-token ridge scored about 0.659 R². A last-token MLP with one 128-unit hidden layer and 25% dropout scored 0.684 R², about 10,867 tokens² MSE and 73 tokens MAE. At width 256, the two-layer and three-layer variants scored 0.6835 and 0.6836. In the 128-wide run, train MSE fell from about 9,385 at epoch 2 to 5,140 at epoch 12 while validation MSE rose from about 10,867 to 11,691. Checkpoint selection should use validation MSE. Pooled-feature residual corrections gave little improvement. LightGBM with engineered tail and pooled features reached about 0.660 R², and pruning by SHAP and correlation did not close the gap.
+
+The working model is a two-layer MLP in the sense of two affine layers (5120 → H → 1) with GELU and dropout between them. Start from the 128-wide pilot reference and compare wider hidden layers once the full train data is available. Fit feature and target scaling on train only. Preserve the existing validation split and report MSE in tokens², MAE in tokens, R², and train/validation loss by epoch. If comparing log-length or asymmetric losses, also report token-scale performance and residuals for long responses, since the scheduling cost of underpredicting a long request can differ from overpredicting it. Use conversation grouping for any subsampling or cross-validation. Strong historical R² is evidence about the label prediction task; actual generated lengths and serving metrics need a separate evaluation.
+
+Serving constraint
+A five-prompt cold-cache check compared vLLM generation and extraction states, with a maximum relative L2 difference of about 0.28% under the tested settings. A warm replay recomputed only 11 of 427 prompt positions. This is a reason to favor the last-token feature in the first serving head. Prompt-wide pooled activations would need to account for cached positions. Verify feature parity and latency again in the eventual serving configuration.
+
+Entry points
+- notebooks/vicuna_length_model.ipynb — histogram, feature inventory, Ridge and PyTorch training scaffolding.
+- scripts/train_vicuna_baselines.py — reproducible CPU ridge/MLP baselines.
+- scripts/sweep_vicuna_mlp.py — pilot depth/width sweep and train/validation loss curves.
+- examples/vicuna-pilot10-shape-study.json and examples/figures/mlp-train-validation.png — reference results and figure.
+- docs/reproducibility.md and notebooks/reproduce_vicuna_dataset.ipynb — pinned extraction setup and shard auditing. The reproduction notebook defaults to a small smoke run.
+```
+
+## Lambda owner setup
+
+Lambda filesystems attach at instance launch in the same region. The workspace member role also grants filesystem deletion and instance-management permissions. To give this collaborator access to just the pilot, use a dedicated read-only SFTP account on a running Ubuntu instance with `ese6800dataset` attached. [Lambda filesystems](https://docs.lambda.com/public-cloud/filesystems/) · [Lambda predefined roles](https://docs.lambda.com/public-cloud/predefined-roles/)
+
+Confirm the LMSYS terms permit the intended sharing of these derived artifacts. Stage only the validated feature shards, label tables and their audit metadata. The source conversations, prepared inputs, and Hugging Face cache and credentials stay private. [LMSYS dataset license agreement](https://huggingface.co/datasets/lmsys/lmsys-chat-1m#lmsys-chat-1m-dataset-license-agreement)
+
+1. Run the following in the owner's Lambda terminal. Put the collaborator's public key at `./collaborator.pub`. Check that the instance disk has room for the staged copy. Use a fresh staging directory, and create the reader account once.
+
+   ```bash
+   source_dir=/lambda/nfs/ese6800dataset/predbatch/features-pilot10
+   share_dir=/srv/predbatch-share
+   test -f "$source_dir/validation.json" || exit 1
+   df -h /srv
+
+   sudo install -d -o root -g root -m 0755 "$share_dir" "$share_dir/features-pilot10" \
+     /etc/ssh/predbatch_authorized_keys
+   sudo rsync -rt \
+     --include='/manifest.json' --include='/summary.json' --include='/validation.json' \
+     --include='/part-*.npz' --include='/part-*.json' --include='/part-*.jsonl' \
+     --exclude='*' "$source_dir/" "$share_dir/features-pilot10/"
+   sudo find "$share_dir/features-pilot10" -type f -exec chmod 0444 {} +
+   sudo useradd -M -d / -s /usr/sbin/nologin predbatch_reader
+   sudo install -o root -g root -m 0644 ./collaborator.pub \
+     /etc/ssh/predbatch_authorized_keys/predbatch_reader
+   ```
+
+2. Keep your current admin SSH session open. Append the following at the end of `/etc/ssh/sshd_config` with `sudoedit`. The chroot path and its parents must be root-owned with no group or other write permission. `-R` makes the SFTP subsystem read-only. [OpenSSH server configuration](https://man.openbsd.org/sshd_config) · [SFTP server options](https://man.openbsd.org/sftp-server)
+
+   ```text
+   Match User predbatch_reader
+       AuthenticationMethods publickey
+       PasswordAuthentication no
+       KbdInteractiveAuthentication no
+       AuthorizedKeysFile /etc/ssh/predbatch_authorized_keys/%u
+       ChrootDirectory /srv/predbatch-share
+       ForceCommand internal-sftp -R -d /
+       DisableForwarding yes
+       PermitTTY no
+       PermitUserRC no
+   ```
+
+   ```bash
+   sudo sshd -t && sudo systemctl reload ssh
+   sudo ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub
+   ```
+
+3. Send the collaborator the instance hostname or public IP, host fingerprint, and the code revision. Verify with the reader account that `get /features-pilot10/manifest.json` succeeds, an upload fails, and the account gets no shell. Remove its authorized key when the transfer window ends. A finished download can be used on the collaborator's machine after the Lambda instance shuts down.
