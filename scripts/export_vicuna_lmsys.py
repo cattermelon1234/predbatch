@@ -27,6 +27,8 @@ def atomic_text(path: Path) -> Iterator[TextIO]:
     try:
         with os.fdopen(descriptor, "w", encoding="utf-8") as stream:
             yield stream
+            stream.flush()
+            os.fsync(stream.fileno())
         os.replace(temporary, path)
     finally:
         if os.path.exists(temporary):
@@ -63,6 +65,10 @@ def first_pair(row: dict) -> tuple[list[dict], str] | None:
     return None
 
 
+def prompt_token_hash(token_ids: list[int]) -> str:
+    return hashlib.sha256(json.dumps(token_ids).encode()).hexdigest()
+
+
 def split_for(key: str, seed: int) -> str:
     value = int(hashlib.sha256(f"{seed}:{key}".encode()).hexdigest()[:16], 16) / 2**64
     return "train" if value < 0.8 else "validation" if value < 0.9 else "test"
@@ -76,6 +82,8 @@ def render_prompt(messages: list[dict], conversation_factory: Callable) -> str:
     for message in messages:
         if message["role"] == "user":
             conversation.append_message(conversation.roles[0], message["content"])
+        elif message["role"] == "assistant":
+            conversation.append_message(conversation.roles[1], message["content"])
     conversation.append_message(conversation.roles[1], None)
     return conversation.get_prompt()
 
@@ -127,7 +135,7 @@ def export_rows(
             if len(token_ids) + output_budget > max_context:
                 counters["context_filtered"] += 1
                 continue
-            digest = hashlib.sha256(json.dumps(token_ids).encode()).hexdigest()
+            digest = prompt_token_hash(token_ids)
             assigned_split = split_for(digest, seed)
             if split != "all" and assigned_split != split:
                 counters["split_filtered"] += 1

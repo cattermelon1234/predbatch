@@ -1,10 +1,29 @@
 # Predictive Length-Aware Request Scheduling
 
-## Implementation status
+## Active experiment
 
-The simulator and prediction package have been temporarily removed to focus on real testing with stock vLLM. The active workflow is **standalone LMSYS/Vicuna prompt export → vLLM server → vLLM benchmark client**. See [README.md](README.md) and [the A100 run guide](docs/vicuna-vllm.md) for current commands.
+1. Measure the stock vLLM baseline.
+2. Build the vLLM activation dataset on Lambda persistent storage. Use every
+   eligible turn from English LMSYS conversations labeled `vicuna-13b`. Preserve
+   full prefixes, make one causal prefill pass per conversation, and label each
+   turn with the retokenized historical assistant response length. Use frozen,
+   unquantized Vicuna-13B-v1.5. Split 80/10/10 by conversation and first-prompt
+   token hash, with prior benchmark prompts held out.
+3. Train and evaluate a single post-prefill output-length prediction head on
+   final-layer hidden states. Validate on held-out actual serving lengths too.
+4. Use that prediction in a vLLM scheduler decision under resource contention.
+5. Benchmark stock and custom scheduling with the same serving configuration,
+   request workload, hardware, and warmup protocol.
 
-The simulator design notes, example configurations, and broader research plan below are retained as references for future work. They do not describe currently available package APIs or commands. Predictive scheduling inside vLLM remains a later phase.
+Start at the [Lambda smoke checkpoint](docs/lambda-extraction.md).
+See the [stock vLLM guide](docs/vicuna-vllm.md) for the serving baseline.
+
+## Historical research design
+
+The simulator, target-generated training corpus, and repeated decode-time
+prediction discussed below belong to the earlier design. The active sequence
+above skips CPU simulation and uses a single prediction per request. The
+benchmark controls and overhead ablations below still apply.
 
 ## Objective
 

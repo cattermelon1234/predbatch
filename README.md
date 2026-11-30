@@ -11,6 +11,13 @@ LMSYS conversations → standalone Vicuna prompt exporter → JSONL prompts
 
 Start with [Vicuna-13B on an A100: dataset to first benchmark](docs/vicuna-vllm.md). It includes environment setup, exact dataset formatting, pinned model download, server startup, and streaming benchmark commands.
 
+## Prepare prediction features on Lambda
+
+Follow the [Lambda extraction guide](docs/lambda-extraction.md) for the
+five-conversation smoke test and persistent output. This uses every eligible
+turn from English Vicuna conversations and the historical response length.
+The benchmark exporter below prepares a separate first-turn serving workload.
+
 ## Prepare prompts
 
 On your Linux node, from this directory:
