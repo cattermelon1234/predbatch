@@ -1,0 +1,10 @@
+{
+  "summary_csv": "runs/plot-summary-check/summary.csv",
+  "plots": [],
+  "notes": {
+    "vicuna-baseline-summary": [
+      "No per-request samples; percentile bars use saved aggregates only. Re-run with --save-detailed for distributions and timelines."
+    ]
+  },
+  "server_log_scope": null
+}

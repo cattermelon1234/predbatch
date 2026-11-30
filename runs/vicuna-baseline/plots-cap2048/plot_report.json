@@ -1,0 +1,37 @@
+{
+  "summary_csv": "runs/vicuna-baseline/plots-cap2048/summary.csv",
+  "length_statistics": [
+    {
+      "label": "fcfs-r2-s42-cap2048",
+      "output_cap": 2048,
+      "successful_outputs_measured": 200,
+      "cap_hit_count": 0,
+      "cap_hit_fraction": 0.0,
+      "min_output_tokens": 2.0,
+      "mean_output_tokens": 266.845,
+      "p50_output_tokens": 212.0,
+      "p95_output_tokens": 714.7999999999987,
+      "max_output_tokens": 1394.0
+    }
+  ],
+  "plots": [
+    "runs/vicuna-baseline/plots-cap2048/latency_percentiles.png",
+    "runs/vicuna-baseline/plots-cap2048/latency_percentiles.svg",
+    "runs/vicuna-baseline/plots-cap2048/latency_cdfs.png",
+    "runs/vicuna-baseline/plots-cap2048/latency_cdfs.svg",
+    "runs/vicuna-baseline/plots-cap2048/request_details.png",
+    "runs/vicuna-baseline/plots-cap2048/request_details.svg",
+    "runs/vicuna-baseline/plots-cap2048/request_timeline.png",
+    "runs/vicuna-baseline/plots-cap2048/request_timeline.svg",
+    "runs/vicuna-baseline/plots-cap2048/run_comparison.png",
+    "runs/vicuna-baseline/plots-cap2048/run_comparison.svg",
+    "runs/vicuna-baseline/plots-cap2048/server_metrics.png",
+    "runs/vicuna-baseline/plots-cap2048/server_metrics.svg"
+  ],
+  "notes": {
+    "runs/vicuna-baseline/fcfs-r2-s42-cap2048.json": [
+      "Cap-hit fraction counts successful measured outputs at or above the configured cap. It is a proxy for possible truncation; saved benchmark arrays do not distinguish EOS from a length stop at the boundary."
+    ]
+  },
+  "server_log_scope": "Entire log, relative to its first sample; not aligned to client benchmark timestamps"
+}
