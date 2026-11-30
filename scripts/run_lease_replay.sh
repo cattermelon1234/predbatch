@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
-# Replay runs/vicuna-baseline/fcfs-r2-s42-cap2048.json under FCFS (sync) and the
+# Replay runs/vicuna-baseline/fcfs-any-turn-r2-s42-cap2048.json under FCFS (sync) and the
 # length-aware lease scheduler with oracle accuracies 1.0 / 0.8 / 0.5.
 #
-# Run from the length_aware_scheduling repo root on the GPU node, with the vLLM
+# Run from the PredBatch repo root on the GPU node, with the vLLM
 # fork installed in the active env:
 #   VLLM_FORK=~/vllm bash scripts/run_lease_replay.sh            # all configs
 #   VLLM_FORK=~/vllm bash scripts/run_lease_replay.sh lease-80   # just one
@@ -10,14 +10,34 @@ set -euo pipefail
 
 VLLM_FORK="${VLLM_FORK:?set VLLM_FORK to the vllm fork checkout}"
 MODEL_DIR="${MODEL_DIR:-$(cat runs/vicuna-baseline/model-path.txt)}"
-DATASET=data/vicuna13b-test.jsonl
-BASELINE=runs/vicuna-baseline/fcfs-r2-s42-cap2048.json
-OUT=runs/lease-replay
+DATASET=data/vicuna13b-test-any-turn.jsonl
+BASELINE=runs/vicuna-baseline/fcfs-any-turn-r2-s42-cap2048.json
+OUT=runs/lease-replay-any-turn
 CAP=2048
 LEASE_ITERS="${LEASE_ITERS:-8}"
 ORACLE_SEED="${ORACLE_SEED:-6800}"
 ORACLE_FILE="$(pwd)/$OUT/oracle-lengths.json"
 PORT=8000
+
+python - "$DATASET" "$BASELINE" "$ORACLE_FILE" "$CAP" <<'PY'
+import json
+import sys
+from pathlib import Path
+
+from scripts.export_vicuna_lmsys import SOURCE_FILTER, file_sha256
+
+dataset, baseline, oracle = map(Path, sys.argv[1:4])
+cap = int(sys.argv[4])
+meta = json.loads(dataset.with_suffix(".jsonl.meta.json").read_text())
+if (meta.get("source_filter") != SOURCE_FILTER or meta.get("turn_selection") != "any_answered_user_turn"
+    or meta.get("benchmark_split") != "test" or meta.get("output_budget", 0) < cap
+    or meta.get("prompts_sha256") != file_sha256(dataset)):
+    raise SystemExit("Export the English any-turn test workload from docs/vicuna-vllm.md")
+if oracle.exists():
+    saved = json.loads(oracle.read_text())
+    if saved["dataset_sha256"] != meta["prompts_sha256"] or saved["baseline_sha256"] != file_sha256(baseline):
+        raise SystemExit(f"Move the stale oracle lookup aside before replaying: {oracle}")
+PY
 
 mkdir -p "$OUT"
 sha256sum "$DATASET" > "$OUT/dataset.sha256"
@@ -51,6 +71,7 @@ for name in "${CONFIGS[@]}"; do
 
   echo "=== $name ==="
   vllm serve "$MODEL_DIR" \
+    --tokenizer-mode slow \
     --served-model-name vicuna-13b \
     --host 127.0.0.1 --port "$PORT" \
     --dtype float16 \
@@ -81,6 +102,7 @@ for name in "${CONFIGS[@]}"; do
     --model "$MODEL_DIR" \
     --served-model-name vicuna-13b \
     --tokenizer "$MODEL_DIR" \
+    --tokenizer-mode slow \
     --dataset-name custom \
     --dataset-path "$DATASET" \
     --skip-chat-template \
@@ -105,7 +127,7 @@ for name in "${CONFIGS[@]}"; do
   fi
 done
 
-runs=("$BASELINE"); labels=(fcfs-0.34)
+runs=("$BASELINE"); labels=(fcfs-reference)
 for name in fcfs-sync lease-100 lease-80 lease-50; do
   [[ -f "$OUT/$name.json" ]] && runs+=("$OUT/$name.json") && labels+=("$name")
 done

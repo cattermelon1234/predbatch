@@ -1,6 +1,6 @@
 # PredBatch
 
-Real serving benchmarks for Vicuna-13B on vLLM, using fixed LMSYS-Chat-1M prompts.
+Real serving benchmarks and decode-length predictors for Vicuna-13B on vLLM, using English LMSYS-Chat-1M conversations.
 
 The current workflow is:
 
@@ -22,20 +22,24 @@ python -m pip install vllm datasets fschat sentencepiece pandas
 hf auth login
 
 python scripts/export_vicuna_lmsys.py \
-  --output data/vicuna13b-test.jsonl \
+  --output data/vicuna13b-test-any-turn.jsonl \
   --count 1000 --split test --seed 42 \
-  --max-context 4096 --output-budget 512
+  --max-context 4096 --output-budget 2048
 ```
 
 Accept the [LMSYS dataset access conditions](https://huggingface.co/datasets/lmsys/lmsys-chat-1m) before exporting.
 
 The exporter is **standalone**. You can copy just `scripts/export_vicuna_lmsys.py` to another machine; no local package installation or `PYTHONPATH` setting is required.
 
-It selects unique held-out first-turn inputs, applies FastChat's Vicuna template, excludes historical assistant answers, and filters prompts exceeding the context budget. It saves prompts plus metadata recording model/dataset revisions, filtering statistics, dependency versions, and the exporter checksum. This preparation needs CPU and network access, not model inference.
+It selects unique held-out inputs from any answered turn of English conversations labeled `vicuna-13b`. It keeps the conversation history through the current user turn, applies FastChat's Vicuna template, and filters prompts exceeding the context budget. It saves prompts plus metadata recording model and dataset revisions, filtering statistics, dependency versions, and the exporter checksum. This preparation uses CPU and network access.
 
 Use the JSONL with Python `vllm bench serve --dataset-name custom --skip-chat-template`. Follow the [run guide](docs/vicuna-vllm.md) for complete server/client commands and consistent model/tokenizer revisions. Stock vLLM provides the scheduler, continuous batching, KV/prefix caching, request generation, and measured throughput/latency reporting.
 
 Actual datasets, generated outputs, and model weights should remain local; generated data and results are excluded from Git.
+
+## Train a length predictor
+
+Use [the predictor guide](docs/vicuna-predictor.md) to build last-token features from train and validation conversations and fit Ridge and a two-layer MLP. The saved heads load in the vLLM fork.
 
 ## Plot benchmark results
 
@@ -44,21 +48,20 @@ Copy the updated standalone plot script to the node, then use the JSON saved by 
 ```bash
 python -m pip install matplotlib
 python scripts/plot_vllm_results.py \
-  runs/vicuna-baseline/fcfs-r2-s42.json \
-  --output-cap 512 \
+  runs/vicuna-baseline/fcfs-any-turn-r2-s42-cap2048.json \
   --output runs/vicuna-baseline/plots \
   --server-log runs/vicuna-baseline/server.log
 ```
 
 This writes PNG/SVG latency plots, length/latency scatter plots, a request timeline, comparison plots, and CSV tables. The optional server log adds throughput, running/waiting counts, and cache metrics over time. No model inference is repeated. See [plotting instructions and metric definitions](docs/plotting.md).
 
-For future runs, save `--metadata output_cap=2048` together with `--custom-output-len 2048`; the plotter then reads the cap automatically. See [cap-hit measurements and offered-load sweeps](docs/workload-sweeps.md) for the next experiments after the pilot.
+The plotter reads the saved output cap from benchmark metadata. See [cap-hit measurements and offered-load sweeps](docs/workload-sweeps.md) for the next experiments after the pilot.
 
 ## Current scope
 
 The previous `src/predbatch` simulator/predictor package, its command-line entry point, simulator sweep script, and associated tests have been removed for now. There is no installable PredBatch package.
 
-[PLAN.md](PLAN.md), historical simulator design notes, and example configurations remain as references. Custom predictive scheduling inside vLLM is future work.
+[PLAN.md](PLAN.md), historical simulator design notes, and example configurations remain as references. The [lease replay runner](scripts/run_lease_replay.sh) uses the custom scheduler in the vLLM fork.
 
 ## Development
 

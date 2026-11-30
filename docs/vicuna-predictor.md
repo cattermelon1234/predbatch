@@ -1,0 +1,63 @@
+# Train a Vicuna length predictor
+
+Use English LMSYS-Chat-1M records labeled `vicuna-13b`. Each answered user
+turn contributes its full Vicuna-formatted prefix and the recorded reply's
+token count, without added BOS or EOS. Previous answers are part of the
+history. The reply being measured stays out of the input. The exporter and
+builder share a seeded 80/10/10 split based on the first prompt's token hash.
+Keep the test split for the [serving benchmark](vicuna-vllm.md).
+
+## Build features on an A100
+
+From the repo root on a Linux x86-64 node with a 40 GB CUDA GPU, use a fresh
+Python 3.12 environment. Accept the LMSYS access terms before authenticating.
+Put `data/` on persistent storage for a full extraction.
+
+```bash
+python3.12 -m venv .venv-extract
+source .venv-extract/bin/activate
+python -m pip install -r requirements-vicuna-extraction.txt
+hf auth login
+
+python -m scripts.build_vicuna_dataset prepare --output data/vicuna-prepared
+python -m scripts.build_vicuna_dataset extract \
+  --input data/vicuna-prepared --output data/vicuna-last-token
+```
+
+Preparation writes one `inputs.jsonl` covering the full train and validation
+splits. Add `--limit 100` and use separate output directories for a smoke run.
+Extraction runs one causal Vicuna-13B-v1.5 FP16 forward pass on the longest
+eligible prefix per conversation. Repeat the same extraction command to resume.
+The completed directory has a manifest, checksums, and aligned FP16 NumPy
+arrays and CSV labels for train and validation.
+
+Extraction defaults to the final RMSNorm state at the last prompt token.
+Use `--features last_token mean_pool last64_hidden_states` to select a
+different set. Choices are `last_token`, `mean_pool`, `last8_pool`,
+`last32_pool`, and `last64_hidden_states`. Means use only tokens within the
+prompt prefix. The 64 states are in chronological order and left-padded with
+zeros for shorter prompts. Full-corpus arrays use about 6.2 GiB for last-token
+only or 422 GiB for all five features, plus space for weights and the source cache.
+
+## Fit and score the two heads
+
+On the training machine, activate a Python environment with PyTorch, NumPy,
+and safetensors installed. Include `last_token` when selecting features for
+training. The trainer also accepts the existing `last-token-export-v1` dataset.
+
+```bash
+python -m pip install torch numpy safetensors
+python -m scripts.train_vicuna_full \
+  --data data/vicuna-last-token --output runs/vicuna-heads
+```
+
+The trainer fits Ridge and a 128-wide ReLU MLP with two affine layers on raw
+response lengths. It selects the MLP checkpoint by validation MSE and writes
+train/validation scores to `summary.json`. The full-data reference run scored
+0.659 and 0.690 validation R² respectively. These are historical response
+lengths, with served-length accuracy measured separately.
+
+Use `ridge.safetensors` or `mlp.safetensors` as `predictor_checkpoint` in the
+[vLLM fork's length-aware scheduler](https://github.com/cattermelon1234/vllm/blob/5389e7bfcdef21f26ab2169303f197b093fd281a/docs/features/length_aware_scheduling.md#trained-predictor).
+Normalization is folded into the exported weights. Keep prompts, features,
+and checkpoints outside Git.
