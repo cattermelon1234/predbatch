@@ -76,12 +76,48 @@ bash scripts/run_lease_replay.sh lease-80
 
 The script defaults to the bundled source, validates the scheduler and replay
 helper paths, and resolves data and outputs relative to this project's root.
+It adds the selected fork to `PYTHONPATH` and runs the vLLM CLI through the active
+Python interpreter. Compiled libraries must still be installed in that environment.
 Existing workload, baseline, and model artifacts are still needed. They are not
 moved or downloaded by the import. During migration, the old checkout also works:
 
 ```bash
 VLLM_FORK="$HOME/Documents/vllm" bash scripts/run_lease_replay.sh
 ```
+
+### Prepare a missing any-turn workload and reference
+
+The replay needs both the exported JSONL and its `.jsonl.meta.json` sidecar.
+Export them together using `docs/vicuna-vllm.md`; do not create metadata by hand
+or substitute an earlier first-turn workload. `DATASET`, `BASELINE`, and `OUT`
+can point to existing artifacts or a separate experiment directory. Relative
+paths resolve from the project root, and absolute paths are supported.
+
+If the English any-turn reference does not exist yet, create one with the same
+fork before running an oracle replay:
+
+```bash
+bash scripts/run_lease_replay.sh fcfs-sync
+BASELINE=runs/lease-replay-any-turn/fcfs-sync.json bash scripts/run_lease_replay.sh lease-80
+```
+
+An FCFS-only run does not need an earlier baseline or oracle lookup. With no
+explicit `BASELINE`, the runner uses the documented reference under
+`runs/vicuna-baseline` when it exists, otherwise `OUT/fcfs-sync.json`. The default
+all-configuration run can therefore generate its FCFS reference before its lease
+runs. A reused oracle lookup must match both the dataset and the reference.
+
+If `import vllm; print(vllm.__file__)` prints `None`, it has not confirmed an
+import of the expected package. In an activated environment, check explicitly:
+
+```bash
+export PYTHONPATH="$PWD/third_party/vllm${PYTHONPATH:+:$PYTHONPATH}"
+python -c 'import vllm; print(vllm.__file__); from vllm.v1.worker.length_predictor import LengthPredictor'
+```
+
+The file should be `third_party/vllm/vllm/__init__.py`. The runner applies this
+source path itself, but import or missing-library errors still require repairing
+the installed environment before serving.
 
 Run provenance in `vllm-fork.txt` records the containing repository's commit and
 working-tree status. After import, that is the project commit, covering both

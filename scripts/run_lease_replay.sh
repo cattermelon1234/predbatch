@@ -6,6 +6,7 @@
 #   bash scripts/run_lease_replay.sh            # all configs
 #   bash scripts/run_lease_replay.sh lease-80   # just one
 # Override VLLM_FORK to use a separate checkout during migration.
+# Bootstrap a reference with fcfs-sync, then set BASELINE to its saved JSON.
 set -euo pipefail
 
 PROJECT_ROOT="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -18,34 +19,71 @@ if [[ ! -f "$VLLM_FORK/examples/length_aware/oracle_replay.py" ||
   exit 1
 fi
 VLLM_FORK="$(cd -- "$VLLM_FORK" && pwd)"
-MODEL_DIR="${MODEL_DIR:-$(cat runs/vicuna-baseline/model-path.txt)}"
-DATASET=data/vicuna13b-test-any-turn.jsonl
-BASELINE=runs/vicuna-baseline/fcfs-any-turn-r2-s42-cap2048.json
-OUT=runs/lease-replay-any-turn
+export PYTHONPATH="$VLLM_FORK${PYTHONPATH:+:$PYTHONPATH}"
+DATASET="${DATASET:-$PROJECT_ROOT/data/vicuna13b-test-any-turn.jsonl}"
+OUT="${OUT:-$PROJECT_ROOT/runs/lease-replay-any-turn}"
+if [[ -z "${BASELINE:-}" ]]; then
+  BASELINE="$PROJECT_ROOT/runs/vicuna-baseline/fcfs-any-turn-r2-s42-cap2048.json"
+  [[ -f "$BASELINE" ]] || BASELINE="$OUT/fcfs-sync.json"
+fi
+[[ "$DATASET" = /* ]] || DATASET="$PROJECT_ROOT/$DATASET"
+[[ "$BASELINE" = /* ]] || BASELINE="$PROJECT_ROOT/$BASELINE"
+[[ "$OUT" = /* ]] || OUT="$PROJECT_ROOT/$OUT"
 CAP=2048
 LEASE_ITERS="${LEASE_ITERS:-8}"
 ORACLE_SEED="${ORACLE_SEED:-6800}"
-ORACLE_FILE="$PROJECT_ROOT/$OUT/oracle-lengths.json"
+ORACLE_FILE="$OUT/oracle-lengths.json"
 PORT=8000
 
-python - "$DATASET" "$BASELINE" "$ORACLE_FILE" "$CAP" <<'PY'
+if (($#)); then CONFIGS=("$@"); else CONFIGS=(fcfs-sync lease-100 lease-80 lease-50); fi
+for name in "${CONFIGS[@]}"; do
+  case "$name" in
+    fcfs-sync|lease-100|lease-80|lease-50) ;;
+    *) echo "unknown config $name" >&2; exit 1 ;;
+  esac
+done
+
+python - "$DATASET" "$CAP" <<'PY'
 import json
 import sys
 from pathlib import Path
 
 from scripts.export_vicuna_lmsys import SOURCE_FILTER, file_sha256
 
-dataset, baseline, oracle = map(Path, sys.argv[1:4])
-cap = int(sys.argv[4])
-meta = json.loads(dataset.with_suffix(".jsonl.meta.json").read_text())
+dataset = Path(sys.argv[1])
+cap = int(sys.argv[2])
+metadata = Path(str(dataset) + ".meta.json")
+missing = [str(path) for path in (dataset, metadata) if not path.is_file()]
+if missing:
+    raise SystemExit(
+        "Missing benchmark input: " + ", ".join(missing)
+        + "\nExport the workload and metadata together using docs/vicuna-vllm.md."
+        + "\nSet DATASET=/path/to/workload.jsonl if they already exist elsewhere."
+    )
+meta = json.loads(metadata.read_text())
 if (meta.get("source_filter") != SOURCE_FILTER or meta.get("turn_selection") != "any_answered_user_turn"
     or meta.get("benchmark_split") != "test" or meta.get("output_budget", 0) < cap
     or meta.get("prompts_sha256") != file_sha256(dataset)):
     raise SystemExit("Export the English any-turn test workload from docs/vicuna-vllm.md")
-if oracle.exists():
-    saved = json.loads(oracle.read_text())
-    if saved["dataset_sha256"] != meta["prompts_sha256"] or saved["baseline_sha256"] != file_sha256(baseline):
-        raise SystemExit(f"Move the stale oracle lookup aside before replaying: {oracle}")
+PY
+
+if [[ -z "${MODEL_DIR:-}" ]]; then
+  if [[ ! -s runs/vicuna-baseline/model-path.txt ]]; then
+    echo "Missing runs/vicuna-baseline/model-path.txt. Download the pinned model using docs/vicuna-vllm.md, or set MODEL_DIR to its snapshot directory." >&2
+    exit 1
+  fi
+  MODEL_DIR="$(cat runs/vicuna-baseline/model-path.txt)"
+fi
+
+python - <<'PY'
+from pathlib import Path
+import os
+import vllm
+
+source = getattr(vllm, "__file__", None)
+expected = Path(os.environ["PYTHONPATH"].split(os.pathsep)[0]) / "vllm" / "__init__.py"
+if source is None or Path(source).resolve() != expected.resolve():
+    raise SystemExit(f"vLLM did not load from the selected source: {source}")
 PY
 
 mkdir -p "$OUT"
@@ -53,14 +91,6 @@ sha256sum "$DATASET" > "$OUT/dataset.sha256"
 (cd "$VLLM_FORK" && git rev-parse HEAD && git status --short) > "$OUT/vllm-fork.txt"
 { uv pip freeze 2>/dev/null || python -m pip freeze; } > "$OUT/environment.txt"
 nvidia-smi > "$OUT/nvidia-smi.txt"
-
-if [[ ! -f "$ORACLE_FILE" ]]; then
-  (cd "$VLLM_FORK" && python -m examples.length_aware.oracle_replay prepare \
-    --dataset "$PROJECT_ROOT/$DATASET" --baseline "$PROJECT_ROOT/$BASELINE" \
-    --client-seed 42 --output-cap "$CAP" --output "$ORACLE_FILE")
-fi
-
-if (($#)); then CONFIGS=("$@"); else CONFIGS=(fcfs-sync lease-100 lease-80 lease-50); fi
 
 for name in "${CONFIGS[@]}"; do
   case "$name" in
@@ -72,6 +102,31 @@ for name in "${CONFIGS[@]}"; do
   esac
   extra=()
   if [[ -n "$acc" ]]; then
+    python - "$DATASET" "$BASELINE" "$ORACLE_FILE" <<'PY'
+import json
+import sys
+from pathlib import Path
+
+from scripts.export_vicuna_lmsys import file_sha256
+
+dataset, baseline, oracle = map(Path, sys.argv[1:4])
+if not baseline.is_file():
+    raise SystemExit(
+        f"Missing FCFS reference: {baseline}\n"
+        "Run scripts/run_lease_replay.sh fcfs-sync first, then set "
+        "BASELINE to its saved fcfs-sync.json for the lease replay."
+    )
+if oracle.exists():
+    saved = json.loads(oracle.read_text())
+    if (saved["dataset_sha256"] != file_sha256(dataset)
+        or saved["baseline_sha256"] != file_sha256(baseline)):
+        raise SystemExit(f"Move the stale oracle lookup aside before replaying: {oracle}")
+PY
+    if [[ ! -f "$ORACLE_FILE" ]]; then
+      (cd "$VLLM_FORK" && python -m examples.length_aware.oracle_replay prepare \
+        --dataset "$DATASET" --baseline "$BASELINE" \
+        --client-seed 42 --output-cap "$CAP" --output "$ORACLE_FILE")
+    fi
     extra=(
       --scheduler-cls vllm.v1.core.sched.length_aware_scheduler.LengthAwareScheduler
       --additional-config "{\"length_aware_scheduler\":{\"lease_iterations\":$LEASE_ITERS,\"oracle_accuracy\":$acc,\"oracle_seed\":$ORACLE_SEED,\"oracle_length_file\":\"$ORACLE_FILE\"}}"
@@ -79,7 +134,7 @@ for name in "${CONFIGS[@]}"; do
   fi
 
   echo "=== $name ==="
-  vllm serve "$MODEL_DIR" \
+  python -m vllm.entrypoints.cli.main serve "$MODEL_DIR" \
     --tokenizer-mode slow \
     --served-model-name vicuna-13b \
     --host 127.0.0.1 --port "$PORT" \
@@ -104,7 +159,7 @@ for name in "${CONFIGS[@]}"; do
     sleep 5
   done
 
-  vllm bench serve \
+  python -m vllm.entrypoints.cli.main bench serve \
     --backend vllm \
     --base-url "http://127.0.0.1:$PORT" \
     --endpoint /v1/completions \
@@ -131,13 +186,15 @@ for name in "${CONFIGS[@]}"; do
 
   if [[ -n "$acc" ]]; then
     (cd "$VLLM_FORK" && python -m examples.length_aware.oracle_replay report \
-      --oracle-file "$ORACLE_FILE" --result "$PROJECT_ROOT/$OUT/$name.json" \
+      --oracle-file "$ORACLE_FILE" --result "$OUT/$name.json" \
       --oracle-accuracy "$acc" --oracle-seed "$ORACLE_SEED") | tee "$OUT/$name.audit.json"
   fi
 done
 
-runs=("$BASELINE"); labels=(fcfs-reference)
+runs=(); labels=()
+if [[ -f "$BASELINE" ]]; then runs+=("$BASELINE"); labels+=(fcfs-reference); fi
 for name in fcfs-sync lease-100 lease-80 lease-50; do
+  [[ "$OUT/$name.json" = "$BASELINE" ]] && continue
   [[ -f "$OUT/$name.json" ]] && runs+=("$OUT/$name.json") && labels+=("$name")
 done
 python scripts/plot_vllm_results.py "${runs[@]}" --labels "${labels[@]}" --output "$OUT/plots"

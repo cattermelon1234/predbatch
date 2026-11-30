@@ -5,11 +5,17 @@ scheduler. From the repository root, set `predictor_checkpoint` to
 `models/vicuna-length-predictor/mlp128.safetensors` in the fork's
 `additional_config.length_aware_scheduler`.
 
-The head is a 5,120 → 128 → 1 MLP with ReLU, trained for the unquantized FP16
+The head is a 5,120 → 128 → 1 MLP with ReLU and dropout probability 0.25,
+trained for the unquantized FP16
 `lmsys/vicuna-13b-v1.5` revision
 `c8327bf999adbd2efe2e75f6509fa01436100dc2`. It takes the final RMSNorm hidden
 state at the last prompt token and predicts total response text tokens.
 Feature and target normalization are folded into the weights.
+
+The serving head uses `Linear → ReLU → Dropout → Linear` in evaluation mode.
+This bundled checkpoint uses the earlier `layers.2.*` output-layer names;
+the loader maps them to `layers.3.*`. Retraining or converting this file is not
+required. New training exports use `layers.3.*` and record the dropout probability.
 
 The checkpoint was selected at epoch 11 on the English any-turn dataset
 described in the [predictor guide](../../docs/vicuna-predictor.md).

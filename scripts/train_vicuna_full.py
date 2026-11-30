@@ -148,7 +148,7 @@ def save_head(path, tensors, train, validation, device):
     save_file(
         dict(
             zip(
-                ("layers.0.weight", "layers.0.bias", "layers.2.weight", "layers.2.bias"),
+                ("layers.0.weight", "layers.0.bias", "layers.3.weight", "layers.3.bias"),
                 tensors,
                 strict=True,
             )
@@ -158,6 +158,7 @@ def save_head(path, tensors, train, validation, device):
             "contract_version": "1",
             "hidden_size": str(hidden_size),
             "mlp_hidden_size": str(width),
+            "dropout": str(DROPOUT),
         },
     )
     first_weight, first_bias, final_weight, final_bias = (tensor.to(device) for tensor in tensors)
