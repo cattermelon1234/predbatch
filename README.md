@@ -41,6 +41,20 @@ Keep datasets and generated outputs local. The predictor guide links to a bundle
 
 Use [the predictor guide](docs/vicuna-predictor.md) to build last-token features from train and validation conversations and fit Ridge and a two-layer MLP. The saved heads load in the vLLM fork.
 
+## vLLM source and scheduler replay
+
+The replay runner defaults to the modified vLLM source at `third_party/vllm`.
+See [repository layout and migration](docs/repository-layout.md) for the one-time
+import from the existing fork and GPU setup. Install that source in your GPU
+environment, then run:
+
+```bash
+bash scripts/run_lease_replay.sh
+```
+
+The runner resolves workloads and output paths from this repository's root.
+Set `VLLM_FORK` to use a separate vLLM checkout during migration.
+
 ## Plot benchmark results
 
 Copy the updated standalone plot script to the node, then use the JSON saved by `--save-result --save-detailed`:

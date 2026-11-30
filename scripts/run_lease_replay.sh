@@ -2,13 +2,22 @@
 # Replay runs/vicuna-baseline/fcfs-any-turn-r2-s42-cap2048.json under FCFS (sync) and the
 # length-aware lease scheduler with oracle accuracies 1.0 / 0.8 / 0.5.
 #
-# Run from the PredBatch repo root on the GPU node, with the vLLM
-# fork installed in the active env:
-#   VLLM_FORK=~/vllm bash scripts/run_lease_replay.sh            # all configs
-#   VLLM_FORK=~/vllm bash scripts/run_lease_replay.sh lease-80   # just one
+# Run on the GPU node, with third_party/vllm installed in the active env:
+#   bash scripts/run_lease_replay.sh            # all configs
+#   bash scripts/run_lease_replay.sh lease-80   # just one
+# Override VLLM_FORK to use a separate checkout during migration.
 set -euo pipefail
 
-VLLM_FORK="${VLLM_FORK:?set VLLM_FORK to the vllm fork checkout}"
+PROJECT_ROOT="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)"
+cd "$PROJECT_ROOT"
+VLLM_FORK="${VLLM_FORK:-$PROJECT_ROOT/third_party/vllm}"
+if [[ ! -f "$VLLM_FORK/examples/length_aware/oracle_replay.py" ||
+      ! -f "$VLLM_FORK/vllm/v1/core/sched/length_aware_scheduler.py" ]]; then
+  echo "Missing length-aware vLLM source at $VLLM_FORK." >&2
+  echo "Import it using docs/repository-layout.md, or set VLLM_FORK to your checkout." >&2
+  exit 1
+fi
+VLLM_FORK="$(cd -- "$VLLM_FORK" && pwd)"
 MODEL_DIR="${MODEL_DIR:-$(cat runs/vicuna-baseline/model-path.txt)}"
 DATASET=data/vicuna13b-test-any-turn.jsonl
 BASELINE=runs/vicuna-baseline/fcfs-any-turn-r2-s42-cap2048.json
@@ -16,7 +25,7 @@ OUT=runs/lease-replay-any-turn
 CAP=2048
 LEASE_ITERS="${LEASE_ITERS:-8}"
 ORACLE_SEED="${ORACLE_SEED:-6800}"
-ORACLE_FILE="$(pwd)/$OUT/oracle-lengths.json"
+ORACLE_FILE="$PROJECT_ROOT/$OUT/oracle-lengths.json"
 PORT=8000
 
 python - "$DATASET" "$BASELINE" "$ORACLE_FILE" "$CAP" <<'PY'
@@ -47,7 +56,7 @@ nvidia-smi > "$OUT/nvidia-smi.txt"
 
 if [[ ! -f "$ORACLE_FILE" ]]; then
   (cd "$VLLM_FORK" && python -m examples.length_aware.oracle_replay prepare \
-    --dataset "$OLDPWD/$DATASET" --baseline "$OLDPWD/$BASELINE" \
+    --dataset "$PROJECT_ROOT/$DATASET" --baseline "$PROJECT_ROOT/$BASELINE" \
     --client-seed 42 --output-cap "$CAP" --output "$ORACLE_FILE")
 fi
 
@@ -122,7 +131,7 @@ for name in "${CONFIGS[@]}"; do
 
   if [[ -n "$acc" ]]; then
     (cd "$VLLM_FORK" && python -m examples.length_aware.oracle_replay report \
-      --oracle-file "$ORACLE_FILE" --result "$OLDPWD/$OUT/$name.json" \
+      --oracle-file "$ORACLE_FILE" --result "$PROJECT_ROOT/$OUT/$name.json" \
       --oracle-accuracy "$acc" --oracle-seed "$ORACLE_SEED") | tee "$OUT/$name.audit.json"
   fi
 done
