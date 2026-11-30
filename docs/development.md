@@ -1,15 +1,18 @@
 # Development
 
-The current executable workflow is a standalone Vicuna/LMSYS exporter plus the stock vLLM server and benchmark client. There is no local package to install; `pyproject.toml` contains only Ruff configuration.
+The current workflow includes benchmark prompt export, vLLM replay, and Vicuna length-head training. Run scripts from the repository root. `pyproject.toml` contains the Ruff configuration.
 
 ## Layout
 
 ```text
 scripts/export_vicuna_lmsys.py  self-contained prompt export and provenance
+scripts/build_vicuna_dataset.py  prepare and extract last-token features
+scripts/train_vicuna_full.py     train and score Ridge and MLP heads
 scripts/plot_vllm_results.py   standalone result/log analysis and figure export
 tests/test_vicuna_export.py    offline exporter checks
 tests/test_plot_vllm_results.py  result units, filtering, alignment, and log checks
 docs/vicuna-vllm.md            current A100 run instructions
+docs/vicuna-predictor.md       predictor dataset and training
 docs/plotting.md               plotting commands and measurement definitions
 PLAN.md                       broader research plan
 examples/                     example result summary and historical simulator inputs
@@ -27,8 +30,8 @@ ruff check .
 ruff format --check .
 ```
 
-The core tests need only the standard library. They check first-turn formatting, exclusion of reference answers, token-based deduplication, deterministic held-out splits, context-budget filtering, atomic output behavior, provenance, and standalone script execution. Plot-data tests check timing units, failed-request filtering, single-token TPOT, array alignment, explicit versus reconstructed E2E, server-log percentages/timestamps, and client concurrency. A rendering smoke test runs when Matplotlib is installed and otherwise skips. Tests do not download LMSYS or model weights.
+The core tests need only the standard library. They check any-turn formatting, source filtering, conversation splits, and the standalone exporter. Plot-data tests cover timing, filtering, alignment, and logs. The dataset-resume check runs when NumPy is installed. Tests do not download LMSYS or model weights.
 
 Actual export requires `datasets`, `transformers`, `fschat`, `sentencepiece`, and Hugging Face authentication. Install vLLM in a fresh environment following the run guide so its serving dependencies are resolved together.
 
-Preserve model/dataset revisions, label conventions, split membership, and input checksums when extending the workflow. Keep downloaded datasets, generated answers, access tokens, and weights out of Git.
+Preserve model/dataset revisions, label conventions, split membership, and input checksums when extending the workflow. Keep downloaded datasets, generated answers, access tokens, and training run outputs out of Git.

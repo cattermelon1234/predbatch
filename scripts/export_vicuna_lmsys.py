@@ -16,8 +16,16 @@ from collections import Counter
 from collections.abc import Callable, Iterable, Iterator
 from contextlib import contextmanager
 from importlib.metadata import PackageNotFoundError, version
+from itertools import chain
 from pathlib import Path
 from typing import TextIO
+
+MODEL = "lmsys/vicuna-13b-v1.5"
+MODEL_REVISION = "c8327bf999adbd2efe2e75f6509fa01436100dc2"
+DATASET = "lmsys/lmsys-chat-1m"
+DATASET_REVISION = "200748d9d3cddcc9d782887541057aca0b18c5da"
+SOURCE_FILTER = {"language": "English", "model": "vicuna-13b"}
+SPLIT_SEED = 42
 
 
 @contextmanager
@@ -47,23 +55,34 @@ def write_json(path: Path, value: dict) -> None:
         stream.write("\n")
 
 
-def first_pair(row: dict) -> tuple[list[dict], str] | None:
-    """Keep complete system/user input leading to the first assistant reply."""
-    messages = []
-    seen_user = False
-    for message in row.get("conversation", row.get("messages", [])):
-        role = message.get("role")
+def matches_source(row: dict) -> bool:
+    return all(row.get(field) == value for field, value in SOURCE_FILTER.items())
+
+
+def conversation_turns(row: dict, tokenizer, conversation_factory: Callable) -> Iterator:
+    """Yield each answered user turn with its prefix, token IDs, and recorded reply."""
+    messages = row.get("conversation", row.get("messages", []))
+    first_user = 0
+    while first_user < len(messages) and messages[first_user].get("role") == "system":
+        first_user += 1
+    for index, message in enumerate(messages):
         content = message.get("content")
-        if not isinstance(content, str) or role not in {"system", "user", "assistant"}:
-            return None
-        if role == "assistant":
-            return (messages, content) if seen_user and content.strip() else None
-        seen_user |= role == "user"
-        messages.append({"role": role, "content": content})
-    return None
+        role = "assistant" if (index - first_user) % 2 else "user"
+        if not isinstance(content, str) or not content.strip():
+            return
+        if index >= first_user and message.get("role") != role:
+            return
+    for index in range(first_user, len(messages) - 1, 2):
+        prompt = render_prompt(messages[: index + 1], conversation_factory)
+        token_ids = list(tokenizer.encode(prompt, add_special_tokens=True))
+        yield index, prompt, token_ids, messages[index + 1]["content"]
 
 
-def split_for(key: str, seed: int) -> str:
+def prompt_token_hash(token_ids: list[int]) -> str:
+    return hashlib.sha256(json.dumps(token_ids).encode()).hexdigest()
+
+
+def split_for(key: str, seed: int = SPLIT_SEED) -> str:
     value = int(hashlib.sha256(f"{seed}:{key}".encode()).hexdigest()[:16], 16) / 2**64
     return "train" if value < 0.8 else "validation" if value < 0.9 else "test"
 
@@ -73,9 +92,10 @@ def render_prompt(messages: list[dict], conversation_factory: Callable) -> str:
     systems = [message["content"] for message in messages if message["role"] == "system"]
     if systems:
         conversation.set_system_message("\n\n".join(systems))
+    roles = dict(zip(("user", "assistant"), conversation.roles, strict=True))
     for message in messages:
-        if message["role"] == "user":
-            conversation.append_message(conversation.roles[0], message["content"])
+        if message["role"] in roles:
+            conversation.append_message(roles[message["role"]], message["content"])
     conversation.append_message(conversation.roles[1], None)
     return conversation.get_prompt()
 
@@ -90,7 +110,6 @@ def export_rows(
     max_context: int = 4096,
     output_budget: int = 512,
     split: str = "test",
-    seed: int = 42,
     provenance: dict | None = None,
 ) -> dict:
     if count < 1 or output_budget < 1 or max_context <= output_budget:
@@ -114,44 +133,48 @@ def export_rows(
                     f"Scanned {counters['records_scanned']} records; selected {counters['accepted']} prompts",
                     file=sys.stderr,
                 )
-            pair = first_pair(row)
-            if pair is None:
+            if not matches_source(row):
+                counters["source_filtered"] += 1
+                continue
+            turns = conversation_turns(row, tokenizer, conversation_factory)
+            first = next(turns, None)
+            if first is None or not first[2]:
                 counters["invalid_conversation"] += 1
                 continue
-            messages, _ = pair  # Historical assistant content is never exported.
-            prompt = render_prompt(messages, conversation_factory)
-            token_ids = list(tokenizer.encode(prompt, add_special_tokens=True))
-            if not token_ids:
-                counters["empty_input"] += 1
-                continue
-            if len(token_ids) + output_budget > max_context:
-                counters["context_filtered"] += 1
-                continue
-            digest = hashlib.sha256(json.dumps(token_ids).encode()).hexdigest()
-            assigned_split = split_for(digest, seed)
+            assigned_split = split_for(prompt_token_hash(first[2]))
             if split != "all" and assigned_split != split:
                 counters["split_filtered"] += 1
                 continue
-            if digest in seen:
-                counters["duplicates"] += 1
-                continue
-            seen.add(digest)
             conversation_id = str(row.get("conversation_id", counters["records_scanned"] - 1))
-            stream.write(
-                json.dumps(
-                    {
-                        "prompt": prompt,
-                        "prompt_id": conversation_id + ":0",
-                        "conversation_id": conversation_id,
-                        "input_tokens": len(token_ids),
-                        "split": assigned_split,
-                        "prompt_token_sha256": digest,
-                    }
+            for index, prompt, token_ids, _ in chain((first,), turns):
+                if not token_ids:
+                    counters["empty_input"] += 1
+                    continue
+                if len(token_ids) + output_budget > max_context:
+                    counters["context_filtered"] += 1
+                    continue
+                digest = prompt_token_hash(token_ids)
+                if digest in seen:
+                    counters["duplicates"] += 1
+                    continue
+                seen.add(digest)
+                stream.write(
+                    json.dumps(
+                        {
+                            "prompt": prompt,
+                            "prompt_id": f"{conversation_id}:{index}",
+                            "conversation_id": conversation_id,
+                            "input_tokens": len(token_ids),
+                            "split": assigned_split,
+                            "prompt_token_sha256": digest,
+                        }
+                    )
+                    + "\n"
                 )
-                + "\n"
-            )
-            lengths.append(len(token_ids))
-            counters["accepted"] += 1
+                lengths.append(len(token_ids))
+                counters["accepted"] += 1
+                if counters["accepted"] >= count:
+                    break
             if counters["accepted"] >= count:
                 break
         if not lengths:
@@ -161,12 +184,13 @@ def export_rows(
 
     metadata = {
         **(provenance or {}),
-        "schema_version": 1,
+        "schema_version": 2,
         "format": "vllm_custom_jsonl",
-        "turn_selection": "first_assistant_reply_input_only",
+        "source_filter": SOURCE_FILTER,
+        "turn_selection": "any_answered_user_turn",
         "template": "FastChat vicuna_v1.1 (used for Vicuna v1.5)",
         "benchmark_split": split,
-        "split_seed": seed,
+        "split_seed": SPLIT_SEED,
         "requested_count": count,
         "max_context": max_context,
         "output_budget": output_budget,
@@ -186,12 +210,14 @@ def main(argv=None) -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--output", type=Path, required=True)
     parser.add_argument("--count", type=int, default=1000)
-    parser.add_argument("--model", default="lmsys/vicuna-13b-v1.5")
-    parser.add_argument("--model-revision", default="main")
-    parser.add_argument("--dataset", default="lmsys/lmsys-chat-1m")
-    parser.add_argument("--dataset-revision", default="main")
+    parser.add_argument("--model", default=MODEL)
+    parser.add_argument("--model-revision", default=MODEL_REVISION)
+    parser.add_argument("--dataset", default=DATASET)
+    parser.add_argument("--dataset-revision", default=DATASET_REVISION)
     parser.add_argument("--split", choices=("train", "validation", "test", "all"), default="test")
-    parser.add_argument("--seed", type=int, default=42)
+    parser.add_argument(
+        "--seed", type=int, default=42, help="Shuffle seed; split assignments use 42"
+    )
     parser.add_argument("--shuffle-buffer", type=int, default=10000)
     parser.add_argument("--max-context", type=int, default=4096)
     parser.add_argument("--output-budget", type=int, default=512)
@@ -220,7 +246,7 @@ def main(argv=None) -> None:
     model_revision = api.model_info(args.model, revision=args.model_revision).sha
     dataset_revision = api.dataset_info(args.dataset, revision=args.dataset_revision).sha
     tokenizer = AutoTokenizer.from_pretrained(
-        args.model, revision=model_revision, trust_remote_code=False
+        args.model, revision=model_revision, trust_remote_code=False, use_fast=False, legacy=True
     )
     rows = load_dataset(
         args.dataset, split="train", streaming=True, revision=dataset_revision
@@ -240,7 +266,6 @@ def main(argv=None) -> None:
         max_context=args.max_context,
         output_budget=args.output_budget,
         split=args.split,
-        seed=args.seed,
         provenance={
             "model": args.model,
             "model_revision": model_revision,
@@ -249,6 +274,7 @@ def main(argv=None) -> None:
             "hf_split": "train",
             "sampling": "seeded streaming-buffer shuffle, then first eligible unique prompts",
             "shuffle_buffer": args.shuffle_buffer,
+            "shuffle_seed": args.seed,
             "versions": versions,
             "export_script_sha256": file_sha256(Path(__file__)),
         },

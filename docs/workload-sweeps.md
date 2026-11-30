@@ -1,6 +1,6 @@
 # Check natural lengths, output caps, and offered load
 
-The completed remote pilot used natural EOS termination, a 512-token ceiling, and two offered requests/second. It did not test a higher ceiling or sweep offered load. The plotting script supports output distributions and cap-hit reporting; these measurements require the actual detailed result JSON, not rounded console statistics.
+The earlier first-turn pilot used natural EOS termination, a 512-token ceiling, and two offered requests/second. It did not test a higher ceiling or sweep offered load. The plotting script supports output distributions and cap-hit reporting; these measurements require the actual detailed result JSON, not rounded console statistics.
 
 ## Inspect the existing run
 
@@ -18,7 +18,7 @@ Read `summary.csv` or the printed `length_statistics` for `cap_hit_fraction`; ex
 
 ## Run a small exploratory sweep
 
-Keep the existing Vicuna server running with its original configuration. This uses stock `vllm bench serve`, with no new scheduler or request client. It performs five sequential runs:
+Use the server and any-turn workload from the [A100 run guide](vicuna-vllm.md). This uses stock `vllm bench serve`, with no new scheduler or request client. It performs five sequential runs:
 
 | Output cap | Offered requests/second | Purpose |
 | --- | --- | --- |
@@ -35,7 +35,7 @@ test -f "${MODEL_DIR:?Set MODEL_DIR first}/config.json"
 curl --fail http://127.0.0.1:8000/health
 ```
 
-Check the whole prompt file against the largest output budget before running. Your reported maximum prompt length was 1,575, so adding 2,048 fits within the server's 4,096-token context. The check below protects against using a different file. Reusing this file also preserves the same workload across caps. The exporter's original `output_budget=512` was a filtering budget; it does not set the generation cap sent by the benchmark client.
+Check the whole prompt file against the 2,048-token output budget. Reusing this file preserves the workload across caps. The export budget filters prompts and the benchmark client sets the generation cap.
 
 Save the following block as a Bash script or paste it into a Bash shell. Stop if either readiness command above fails. Choose a fresh result directory when repeating an experiment.
 
@@ -49,7 +49,7 @@ python - <<'PY'
 import json
 from pathlib import Path
 
-rows = [json.loads(line) for line in Path("data/vicuna13b-test.jsonl").read_text().splitlines() if line.strip()]
+rows = [json.loads(line) for line in Path("data/vicuna13b-test-any-turn.jsonl").read_text().splitlines() if line.strip()]
 assert len(rows) >= 200, "Need at least 200 prompts; oversampling is disabled"
 assert all(row["input_tokens"] + 2048 <= 4096 for row in rows), "Prompt plus output budget exceeds context"
 print("Validated", len(rows), "prompts; largest input:", max(row["input_tokens"] for row in rows))
@@ -57,7 +57,7 @@ PY
 
 RESULT_DIR=runs/vicuna-sweep-s42
 mkdir "$RESULT_DIR"
-sha256sum data/vicuna13b-test.jsonl > "$RESULT_DIR/dataset.sha256"
+sha256sum data/vicuna13b-test-any-turn.jsonl > "$RESULT_DIR/dataset.sha256"
 python -m pip freeze > "$RESULT_DIR/environment.txt"
 
 for point in 512:2 1024:2 2048:1 2048:2 2048:4; do
@@ -71,8 +71,9 @@ for point in 512:2 1024:2 2048:1 2048:2 2048:4; do
     --model "$MODEL_DIR" \
     --served-model-name vicuna-13b \
     --tokenizer "$MODEL_DIR" \
+    --tokenizer-mode slow \
     --dataset-name custom \
-    --dataset-path data/vicuna13b-test.jsonl \
+    --dataset-path data/vicuna13b-test-any-turn.jsonl \
     --skip-chat-template \
     --custom-output-len "$cap" \
     --num-prompts 200 --no-oversample --seed 42 \
