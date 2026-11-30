@@ -1,10 +1,13 @@
 #!/usr/bin/env bash
 # Replay runs/vicuna-baseline/fcfs-any-turn-r2-s42-cap2048.json under FCFS (sync) and the
-# length-aware lease scheduler with oracle accuracies 1.0 / 0.8 / 0.5.
+# length-aware lease scheduler with oracle accuracies 1.0 / 0.8 / 0.5 and with
+# the trained MLP (lease-mlp). Lease runs log predictions vs. served lengths.
 #
 # Run on the GPU node, with third_party/vllm installed in the active env:
 #   bash scripts/run_lease_replay.sh            # all configs
 #   bash scripts/run_lease_replay.sh lease-80   # just one
+#   bash scripts/run_lease_replay.sh fcfs-sync lease-mlp lease-80
+# PREDICTOR overrides the MLP checkpoint used by lease-mlp.
 # Override VLLM_FORK to use a separate checkout during migration.
 # Bootstrap a reference with fcfs-sync, then set BASELINE to its saved JSON.
 set -euo pipefail
@@ -33,12 +36,16 @@ CAP=2048
 LEASE_ITERS="${LEASE_ITERS:-8}"
 ORACLE_SEED="${ORACLE_SEED:-6800}"
 ORACLE_FILE="$OUT/oracle-lengths.json"
+PREDICTOR="${PREDICTOR:-$PROJECT_ROOT/models/vicuna-length-predictor/mlp128.safetensors}"
+[[ "$PREDICTOR" = /* ]] || PREDICTOR="$PROJECT_ROOT/$PREDICTOR"
 PORT=8000
 
 if (($#)); then CONFIGS=("$@"); else CONFIGS=(fcfs-sync lease-100 lease-80 lease-50); fi
 for name in "${CONFIGS[@]}"; do
   case "$name" in
     fcfs-sync|lease-100|lease-80|lease-50) ;;
+    lease-mlp)
+      [[ -f "$PREDICTOR" ]] || { echo "Missing predictor checkpoint: $PREDICTOR" >&2; exit 1; } ;;
     *) echo "unknown config $name" >&2; exit 1 ;;
   esac
 done
@@ -98,9 +105,12 @@ for name in "${CONFIGS[@]}"; do
     lease-100) acc=1.0 ;;
     lease-80) acc=0.8 ;;
     lease-50) acc=0.5 ;;
+    lease-mlp) acc="" ;;
     *) echo "unknown config $name" >&2; exit 1 ;;
   esac
   extra=()
+  prediction_log="$OUT/$name.predictions.jsonl"
+  rm -f "$prediction_log"
   if [[ -n "$acc" ]]; then
     python - "$DATASET" "$BASELINE" "$ORACLE_FILE" <<'PY'
 import json
@@ -129,7 +139,12 @@ PY
     fi
     extra=(
       --scheduler-cls vllm.v1.core.sched.length_aware_scheduler.LengthAwareScheduler
-      --additional-config "{\"length_aware_scheduler\":{\"lease_iterations\":$LEASE_ITERS,\"oracle_accuracy\":$acc,\"oracle_seed\":$ORACLE_SEED,\"oracle_length_file\":\"$ORACLE_FILE\"}}"
+      --additional-config "{\"length_aware_scheduler\":{\"lease_iterations\":$LEASE_ITERS,\"oracle_accuracy\":$acc,\"oracle_seed\":$ORACLE_SEED,\"oracle_length_file\":\"$ORACLE_FILE\",\"prediction_log_file\":\"$prediction_log\"}}"
+    )
+  elif [[ "$name" = lease-mlp ]]; then
+    extra=(
+      --scheduler-cls vllm.v1.core.sched.length_aware_scheduler.LengthAwareScheduler
+      --additional-config "{\"length_aware_scheduler\":{\"lease_iterations\":$LEASE_ITERS,\"predictor_checkpoint\":\"$PREDICTOR\",\"prediction_log_file\":\"$prediction_log\"}}"
     )
   fi
 
@@ -189,11 +204,15 @@ PY
       --oracle-file "$ORACLE_FILE" --result "$OUT/$name.json" \
       --oracle-accuracy "$acc" --oracle-seed "$ORACLE_SEED") | tee "$OUT/$name.audit.json"
   fi
+  if [[ -s "$prediction_log" ]]; then
+    python scripts/prediction_report.py "$prediction_log" --result "$OUT/$name.json" \
+      | tee "$OUT/$name.prediction-report.json"
+  fi
 done
 
 runs=(); labels=()
 if [[ -f "$BASELINE" ]]; then runs+=("$BASELINE"); labels+=(fcfs-reference); fi
-for name in fcfs-sync lease-100 lease-80 lease-50; do
+for name in fcfs-sync lease-mlp lease-100 lease-80 lease-50; do
   [[ "$OUT/$name.json" = "$BASELINE" ]] && continue
   [[ -f "$OUT/$name.json" ]] && runs+=("$OUT/$name.json") && labels+=("$name")
 done
