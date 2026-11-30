@@ -35,7 +35,7 @@ It selects unique held-out inputs from any answered turn of English conversation
 
 Use the JSONL with Python `vllm bench serve --dataset-name custom --skip-chat-template`. Follow the [run guide](docs/vicuna-vllm.md) for complete server/client commands and consistent model/tokenizer revisions. Stock vLLM provides the scheduler, continuous batching, KV/prefix caching, request generation, and measured throughput/latency reporting.
 
-Actual datasets, generated outputs, and model weights should remain local; generated data and results are excluded from Git.
+Keep datasets and generated outputs local. The predictor guide links to a bundled checkpoint for testing.
 
 ## Train a length predictor
 

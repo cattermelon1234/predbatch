@@ -7,6 +7,10 @@ history. The reply being measured stays out of the input. The exporter and
 builder share a seeded 80/10/10 split based on the first prompt's token hash.
 Keep the test split for the [serving benchmark](vicuna-vllm.md).
 
+For scheduler tests, use the [bundled MLP checkpoint](../models/vicuna-length-predictor/mlp128.safetensors)
+as `predictor_checkpoint`. See the [checkpoint notes](../models/vicuna-length-predictor/README.md)
+for its model revision and validation metrics.
+
 ## Build features on an A100
 
 From the repo root on a Linux x86-64 node with a 40 GB CUDA GPU, use a fresh
@@ -60,4 +64,4 @@ lengths, with served-length accuracy measured separately.
 Use `ridge.safetensors` or `mlp.safetensors` as `predictor_checkpoint` in the
 [vLLM fork's length-aware scheduler](https://github.com/cattermelon1234/vllm/blob/5389e7bfcdef21f26ab2169303f197b093fd281a/docs/features/length_aware_scheduling.md#trained-predictor).
 Normalization is folded into the exported weights. Keep prompts, features,
-and checkpoints outside Git.
+and new training outputs outside Git.

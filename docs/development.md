@@ -34,4 +34,4 @@ The core tests need only the standard library. They check any-turn formatting, s
 
 Actual export requires `datasets`, `transformers`, `fschat`, `sentencepiece`, and Hugging Face authentication. Install vLLM in a fresh environment following the run guide so its serving dependencies are resolved together.
 
-Preserve model/dataset revisions, label conventions, split membership, and input checksums when extending the workflow. Keep downloaded datasets, generated answers, access tokens, and weights out of Git.
+Preserve model/dataset revisions, label conventions, split membership, and input checksums when extending the workflow. Keep downloaded datasets, generated answers, access tokens, and training run outputs out of Git.
