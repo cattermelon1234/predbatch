@@ -1,0 +1,2 @@
+# Optional manual linting and formatting.
+ruff==0.17.2
