@@ -1,0 +1,6 @@
+/lambda/nfs/ese6800/.venv-vllm/bin/vllm
+W1130 19:06:12.345000 26948 torch/_opaque_base.py:6] torch._opaque_base is deprecated, use torch._custom_class_base instead
+W1130 19:06:12.347000 26948 torch/_library/opaque_object.py:288] register_opaque_type is deprecated, use register_custom_class instead
+W1130 19:06:12.354000 26948 torch/_library/opaque_object.py:211] typ='value' is deprecated, use typ='constant' instead
+0.34.0
+/lambda/nfs/ese6800/.venv-vllm/lib/python3.12/site-packages/vllm/__init__.py

@@ -1,0 +1,35 @@
+{
+  "summary_csv": "runs/closed-batch/plots/closed-n16-cap512-sync/summary.csv",
+  "length_statistics": [
+    {
+      "label": "closed-n16-cap512-sync",
+      "output_cap": 512,
+      "successful_outputs_measured": 16,
+      "cap_hit_count": 1,
+      "cap_hit_fraction": 0.0625,
+      "min_output_tokens": 4.0,
+      "mean_output_tokens": 177.8125,
+      "p50_output_tokens": 112.5,
+      "p95_output_tokens": 446.75,
+      "max_output_tokens": 512.0
+    }
+  ],
+  "plots": [
+    "runs/closed-batch/plots/closed-n16-cap512-sync/latency_percentiles.png",
+    "runs/closed-batch/plots/closed-n16-cap512-sync/latency_percentiles.svg",
+    "runs/closed-batch/plots/closed-n16-cap512-sync/latency_cdfs.png",
+    "runs/closed-batch/plots/closed-n16-cap512-sync/latency_cdfs.svg",
+    "runs/closed-batch/plots/closed-n16-cap512-sync/request_details.png",
+    "runs/closed-batch/plots/closed-n16-cap512-sync/request_details.svg",
+    "runs/closed-batch/plots/closed-n16-cap512-sync/request_timeline.png",
+    "runs/closed-batch/plots/closed-n16-cap512-sync/request_timeline.svg",
+    "runs/closed-batch/plots/closed-n16-cap512-sync/run_comparison.png",
+    "runs/closed-batch/plots/closed-n16-cap512-sync/run_comparison.svg"
+  ],
+  "notes": {
+    "runs/closed-batch/closed-n16-cap512-sync.json": [
+      "Cap-hit fraction counts successful measured outputs at or above the configured cap. It is a proxy for possible truncation; saved benchmark arrays do not distinguish EOS from a length stop at the boundary."
+    ]
+  },
+  "server_log_scope": null
+}

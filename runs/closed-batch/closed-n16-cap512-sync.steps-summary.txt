@@ -1,0 +1,12 @@
+== closed-n16-cap512-sync.steps.jsonl: mode=sync records=513 executed_steps=513 max_batch=16 wall=11858.2 ms
+   scheduler (schedule+update): 116.2 ms (1.0% of wall, 0.227 ms/executed step)
+   all CPU-side engine work:    657.4 ms (5.5%, 1.281 ms/executed step)
+   blocked on GPU output:       11186.9 ms (94.3%)
+   wall per executed step:      23.115 ms
+   phase         total ms   share  calls     mean      p50      p95      p99      max
+   schedule          76.8    0.6%    513    0.150    0.156    0.275    0.308    0.853
+   update            39.4    0.3%    513    0.077    0.076    0.129    0.164    0.286
+   execute          513.3    4.3%    513    1.001    0.909    1.057    1.624   24.841
+   sample         11185.5   94.3%    513   21.804   21.674   22.455   22.498  107.107
+   wait               1.4    0.0%    513    0.003    0.003    0.003    0.003    0.020
+   gap               27.8    0.2%    512    0.054    0.049    0.061    0.071    1.584

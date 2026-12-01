@@ -274,6 +274,11 @@ class EngineCore:
         self.step_fn = (
             self.step if self.batch_queue is None else self.step_with_batch_queue
         )
+        self._step_timer = None
+        if step_timing_path := os.environ.get("VLLM_STEP_TIMING_PATH"):
+            from vllm.v1.engine.step_timing import StepTimer
+
+            self._step_timer = StepTimer(self, step_timing_path)
         scheduler_config = vllm_config.scheduler_config
         self.async_scheduling = scheduler_config.async_scheduling
         self.prefill_schedule_interval = scheduler_config.prefill_schedule_interval
@@ -912,6 +917,8 @@ class EngineCore:
 
     def shutdown(self):
         logger.debug_once("[shutdown] EngineCore: tearing down local resources")
+        if (step_timer := getattr(self, "_step_timer", None)) is not None:
+            step_timer.close()
         self.structured_output_manager.clear_backend()
         if self.model_executor:
             self.model_executor.shutdown()
