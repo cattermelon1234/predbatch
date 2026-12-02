@@ -141,15 +141,24 @@ contract. Training and trained weights are not included. The MLP is
 between 1 and `hidden_size`. Loading moves the head to the worker device, disables
 gradients, and selects evaluation mode, so dropout is disabled during serving.
 
-The input is the final normalized hidden state of the last original prompt token.
+By default (`contract_version="1"`), the input is the final normalized hidden
+state of the last original prompt token. A `contract_version="2"` checkpoint
+instead reads an intermediate state: string metadata `hidden_layer="20"` selects
+the residual stream after decoder block 20 (`hidden_states + residual`, before
+any normalization), matching a Hugging Face model truncated to 20 layers with the
+final norm removed. Valid values are 1 to the model's layer count. The model runner
+returns that state through the EAGLE-3 auxiliary output, which works with CUDA
+graphs and `torch.compile`; speculative decoding is already incompatible with
+length-aware scheduling, so nothing else uses that output.
 The target is total generated-token count, excluding the prompt. Prediction runs
 once after prompt completion, including chunked-prefill and prefix-cache cases.
 Remaining length is the prediction minus output tokens already generated, floored
 at one. Finite predictions are rounded upward and clamped to `[1, max_tokens]`;
 nonfinite predictions fall back to `max_tokens`.
 
-The checkpoint must contain string metadata `contract_version="1"`,
-`hidden_size`, and `mlp_hidden_size`, and exactly these tensors:
+The checkpoint must contain string metadata `contract_version` (`"1"`, or `"2"`
+with `hidden_layer`), `hidden_size`, and `mlp_hidden_size`, and exactly these
+tensors:
 
 | Key | Shape |
 | --- | --- |

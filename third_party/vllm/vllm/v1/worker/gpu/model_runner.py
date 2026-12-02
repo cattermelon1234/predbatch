@@ -471,6 +471,19 @@ class GPUModelRunner(LoRAModelRunnerMixin):
                 )
                 if self.pp_handler is not None:
                     self.pp_handler.configure_aux_hidden_state_relay(self.model)
+            if (
+                self.length_predictor is not None
+                and self.length_predictor.hidden_layer is not None
+            ):
+                # An intermediate-layer head reads the residual stream after that
+                # block through the EAGLE-3 aux output, which CUDA graphs and
+                # torch.compile already support. Length-aware scheduling rejects
+                # speculative decoding, so nothing else uses this output.
+                assert not self.use_aux_hidden_state_outputs
+                self.model.set_aux_hidden_state_layers(
+                    (self.length_predictor.hidden_layer,)
+                )
+                self.use_aux_hidden_state_outputs = True
             if isinstance(self.speculator, DraftModelSpeculator):
                 with self.draft_context(), self.jit_warmup_registry.activate():
                     self.speculator.load_model(self.model)
@@ -2429,8 +2442,12 @@ class GPUModelRunner(LoRAModelRunnerMixin):
         prediction_req_ids: list[str] = []
         predictions: torch.Tensor | None = None
         if self.length_predictor is not None:
+            predictor_states = hidden_states
+            if self.length_predictor.hidden_layer is not None:
+                assert aux_hidden_states is not None and len(aux_hidden_states) == 1
+                predictor_states = aux_hidden_states[0]
             prediction_req_ids, predictions = self.length_predictor.predict_prompt_ends(
-                hidden_states, input_batch, self.req_states.prompt_len.np
+                predictor_states, input_batch, self.req_states.prompt_len.np
             )
 
         sampler_output, num_sampled, num_rejected = self.sample(

@@ -120,10 +120,22 @@ class LengthPredictorConfig:
 
 
 class LengthPredictor(nn.Module):
-    """Predict total output tokens from the last normalized prompt hidden state."""
+    """Predict total output tokens from the last prompt token's hidden state.
 
-    def __init__(self, hidden_size: int, mlp_hidden_size: int, dropout: float = 0.25):
+    `hidden_layer` is None for the final normalized state (contract 1), or the
+    number of decoder blocks whose residual-stream output the head reads
+    (contract 2), for example 20 for the state after block 20.
+    """
+
+    def __init__(
+        self,
+        hidden_size: int,
+        mlp_hidden_size: int,
+        dropout: float = 0.25,
+        hidden_layer: int | None = None,
+    ):
         super().__init__()
+        self.hidden_layer = hidden_layer
         self.layers = nn.Sequential(
             nn.Linear(hidden_size, mlp_hidden_size),
             nn.ReLU(),
@@ -137,11 +149,34 @@ class LengthPredictor(nn.Module):
 
     @classmethod
     def load(
-        cls, path: str, hidden_size: int, device: torch.device
+        cls,
+        path: str,
+        hidden_size: int,
+        device: torch.device,
+        num_layers: int | None = None,
     ) -> "LengthPredictor":
         with safe_open(path, framework="pt", device="cpu") as checkpoint:
             metadata = checkpoint.metadata() or {}
-            if metadata.get("contract_version") != "1":
+            contract = metadata.get("contract_version")
+            if contract == "1":
+                if "hidden_layer" in metadata:
+                    raise ValueError("Contract 1 reads the final state; drop hidden_layer")
+                hidden_layer = None
+            elif contract == "2":
+                try:
+                    hidden_layer = int(metadata["hidden_layer"])
+                except (KeyError, ValueError):
+                    raise ValueError(
+                        "Contract 2 length predictors need an integer hidden_layer"
+                    ) from None
+                if hidden_layer < 1 or (
+                    num_layers is not None and hidden_layer > num_layers
+                ):
+                    raise ValueError(
+                        f"hidden_layer {hidden_layer} is outside the model's "
+                        f"1..{num_layers} decoder blocks"
+                    )
+            else:
                 raise ValueError("Unsupported length predictor contract_version")
             if int(metadata.get("hidden_size", "0")) != hidden_size:
                 raise ValueError("Length predictor hidden_size differs from the model")
@@ -171,7 +206,7 @@ class LengthPredictor(nn.Module):
             # Earlier exports omitted the parameter-free dropout layer.
             for parameter in ("weight", "bias"):
                 state[f"layers.3.{parameter}"] = state.pop(f"layers.2.{parameter}")
-        predictor = cls(hidden_size, width, dropout).float()
+        predictor = cls(hidden_size, width, dropout, hidden_layer).float()
         predictor.load_state_dict(state, strict=True)
         return predictor.to(device).eval().requires_grad_(False)
 
@@ -212,4 +247,5 @@ def load_length_predictor(
         predictor_config.predictor_checkpoint,
         config.model_config.get_hidden_size(),
         device,
+        num_layers=config.model_config.get_total_num_hidden_layers(),
     )
