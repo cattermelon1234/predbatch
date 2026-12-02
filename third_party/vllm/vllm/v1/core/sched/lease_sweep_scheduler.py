@@ -202,6 +202,7 @@ class LeaseSweepScheduler(LengthAwareScheduler):
         output = Scheduler.schedule(self, throttle_prefills)
         scheduled = [req for req in ready if req.request_id in output.num_scheduled_tokens]
         self._lease_decode_ids = {req.request_id for req in scheduled}
+        self._count_lease_steps(output, self._lease_decode_ids, self.requests)
         if self.mode == "adaptive" and self.batch_steps_left is None and scheduled:
             self.batch_steps_left = adaptive_lease_steps(
                 [self._remaining(req) for req in scheduled],
