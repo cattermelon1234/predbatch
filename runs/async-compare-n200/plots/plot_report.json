@@ -1,0 +1,99 @@
+{
+  "summary_csv": "/home/ubuntu/ese6800/predbatch/runs/async-compare-n200/plots/summary.csv",
+  "length_statistics": [
+    {
+      "label": "fcfs-reference",
+      "output_cap": 2048,
+      "successful_outputs_measured": 200,
+      "cap_hit_count": 2,
+      "cap_hit_fraction": 0.01,
+      "min_output_tokens": 4.0,
+      "mean_output_tokens": 272.965,
+      "p50_output_tokens": 187.0,
+      "p95_output_tokens": 807.4999999999998,
+      "max_output_tokens": 2048.0
+    },
+    {
+      "label": "fcfs-async",
+      "output_cap": 2048,
+      "successful_outputs_measured": 200,
+      "cap_hit_count": 2,
+      "cap_hit_fraction": 0.01,
+      "min_output_tokens": 4.0,
+      "mean_output_tokens": 272.29,
+      "p50_output_tokens": 184.5,
+      "p95_output_tokens": 797.4999999999998,
+      "max_output_tokens": 2048.0
+    },
+    {
+      "label": "lease-mlp",
+      "output_cap": 2048,
+      "successful_outputs_measured": 200,
+      "cap_hit_count": 2,
+      "cap_hit_fraction": 0.01,
+      "min_output_tokens": 4.0,
+      "mean_output_tokens": 270.65,
+      "p50_output_tokens": 185.5,
+      "p95_output_tokens": 797.4999999999998,
+      "max_output_tokens": 2048.0
+    },
+    {
+      "label": "lease-mlp-async",
+      "output_cap": 2048,
+      "successful_outputs_measured": 200,
+      "cap_hit_count": 2,
+      "cap_hit_fraction": 0.01,
+      "min_output_tokens": 4.0,
+      "mean_output_tokens": 271.15,
+      "p50_output_tokens": 183.5,
+      "p95_output_tokens": 797.4999999999998,
+      "max_output_tokens": 2048.0
+    },
+    {
+      "label": "lease-mlp-cutoff",
+      "output_cap": 2048,
+      "successful_outputs_measured": 200,
+      "cap_hit_count": 2,
+      "cap_hit_fraction": 0.01,
+      "min_output_tokens": 4.0,
+      "mean_output_tokens": 271.68,
+      "p50_output_tokens": 185.5,
+      "p95_output_tokens": 797.4999999999998,
+      "max_output_tokens": 2048.0
+    },
+    {
+      "label": "lease-mlp-cutoff-async",
+      "output_cap": 2048,
+      "successful_outputs_measured": 200,
+      "cap_hit_count": 2,
+      "cap_hit_fraction": 0.01,
+      "min_output_tokens": 4.0,
+      "mean_output_tokens": 270.545,
+      "p50_output_tokens": 185.5,
+      "p95_output_tokens": 788.4499999999998,
+      "max_output_tokens": 2048.0
+    }
+  ],
+  "plots": [],
+  "notes": {
+    "/home/ubuntu/ese6800/predbatch/runs/async-compare-n200/fcfs-sync.json": [
+      "Cap-hit fraction counts successful measured outputs at or above the configured cap. It is a proxy for possible truncation; saved benchmark arrays do not distinguish EOS from a length stop at the boundary."
+    ],
+    "/home/ubuntu/ese6800/predbatch/runs/async-compare-n200/fcfs-async.json": [
+      "Cap-hit fraction counts successful measured outputs at or above the configured cap. It is a proxy for possible truncation; saved benchmark arrays do not distinguish EOS from a length stop at the boundary."
+    ],
+    "/home/ubuntu/ese6800/predbatch/runs/async-compare-n200/lease-mlp.json": [
+      "Cap-hit fraction counts successful measured outputs at or above the configured cap. It is a proxy for possible truncation; saved benchmark arrays do not distinguish EOS from a length stop at the boundary."
+    ],
+    "/home/ubuntu/ese6800/predbatch/runs/async-compare-n200/lease-mlp-async.json": [
+      "Cap-hit fraction counts successful measured outputs at or above the configured cap. It is a proxy for possible truncation; saved benchmark arrays do not distinguish EOS from a length stop at the boundary."
+    ],
+    "/home/ubuntu/ese6800/predbatch/runs/async-compare-n200/lease-mlp-cutoff.json": [
+      "Cap-hit fraction counts successful measured outputs at or above the configured cap. It is a proxy for possible truncation; saved benchmark arrays do not distinguish EOS from a length stop at the boundary."
+    ],
+    "/home/ubuntu/ese6800/predbatch/runs/async-compare-n200/lease-mlp-cutoff-async.json": [
+      "Cap-hit fraction counts successful measured outputs at or above the configured cap. It is a proxy for possible truncation; saved benchmark arrays do not distinguish EOS from a length stop at the boundary."
+    ]
+  },
+  "server_log_scope": null
+}
