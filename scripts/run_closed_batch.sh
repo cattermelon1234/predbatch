@@ -20,6 +20,12 @@
 # scripts/step_timing_hook/sitecustomize.py. Writes $OUT/<name>.steps.jsonl and
 # summarizes it with scripts/summarize_step_timing.py.
 #   TAG=stock034 STEP_TIMING_HOOK=1 PORT=8100 bash scripts/run_closed_batch.sh
+#
+# Scheduler: SCHED=fcfs (default) or SCHED=lease-mlp, which runs the fork's
+# LengthAwareScheduler with the trained MLP length predictor. The lease
+# scheduler supports only sync scheduling, so lease-mlp needs SYNC=1:
+#   SCHED=lease-mlp SYNC=1 bash scripts/run_closed_batch.sh
+# LEASE_ITERS (default 8) and PREDICTOR (MLP checkpoint) tune it.
 set -euo pipefail
 
 PROJECT_ROOT="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -37,8 +43,21 @@ OUT="${OUT:-runs/closed-batch}"
 PORT="${PORT:-8000}"
 TAG="${TAG:-}"
 STEP_TIMING_HOOK="${STEP_TIMING_HOOK:-0}"
+SCHED="${SCHED:-fcfs}"
+LEASE_ITERS="${LEASE_ITERS:-8}"
+PREDICTOR="${PREDICTOR:-models/vicuna-length-predictor/mlp128.safetensors}"
+[[ "$PREDICTOR" = /* ]] || PREDICTOR="$PROJECT_ROOT/$PREDICTOR"
+case "$SCHED" in
+  fcfs) sched_suffix="" ;;
+  lease-mlp)
+    sched_suffix="-lease-mlp"
+    [[ "$SYNC" == 1 ]] || { echo "SCHED=lease-mlp needs SYNC=1 (the lease scheduler is sync-only)" >&2; exit 1; }
+    [[ -f "$PREDICTOR" ]] || { echo "Missing predictor checkpoint: $PREDICTOR" >&2; exit 1; }
+    ;;
+  *) echo "unknown SCHED=$SCHED (fcfs or lease-mlp)" >&2; exit 1 ;;
+esac
 mode=$([[ "$SYNC" == 1 ]] && echo sync || echo async)
-name="closed-n${N}-cap${CAP}-${mode}${TAG:+-$TAG}"
+name="closed-n${N}-cap${CAP}-${mode}${sched_suffix}${TAG:+-$TAG}"
 SUBSET="$OUT/$name.prompts.jsonl"
 
 mkdir -p "$OUT"
@@ -50,6 +69,11 @@ nvidia-smi > "$OUT/$name.nvidia-smi.txt"
 (cd /tmp && command -v vllm && vllm --version && python -c "import vllm; print(vllm.__file__)") \
   > "$OUT/$name.vllm.txt" 2>&1
 VLLM_VERSION=$(tail -2 "$OUT/$name.vllm.txt" | head -1)
+if [[ "$SCHED" == lease-mlp ]] &&
+   ! (cd /tmp && python -c "import vllm.v1.core.sched.length_aware_scheduler") 2>/dev/null; then
+  echo "SCHED=lease-mlp needs the fork (third_party/vllm) in the active venv; see $OUT/$name.vllm.txt" >&2
+  exit 1
+fi
 
 # Use the first N prompts (deterministic). Refuse to run if the worst case
 # (every request reaches the cap) could exceed KV capacity. That would cause
@@ -70,6 +94,12 @@ PY
 
 extra=()
 [[ "$SYNC" == 1 ]] && extra+=(--no-async-scheduling)
+if [[ "$SCHED" == lease-mlp ]]; then
+  extra+=(
+    --scheduler-cls vllm.v1.core.sched.length_aware_scheduler.LengthAwareScheduler
+    --additional-config "{\"length_aware_scheduler\":{\"lease_iterations\":$LEASE_ITERS,\"predictor_checkpoint\":\"$PREDICTOR\"}}"
+  )
+fi
 
 # Per-step engine timing (third_party/vllm/vllm/v1/engine/step_timing.py).
 STEPS="$OUT/$name.steps.jsonl"
@@ -120,7 +150,7 @@ vllm bench serve \
   --num-warmups 20 \
   --percentile-metrics ttft,tpot,itl,e2el \
   --metric-percentiles 50,95,99 \
-  --metadata "output_cap=$CAP" "scheduler=closed-batch-$mode" "batch_size=$N" "dataset=$DATASET" "vllm_version=$VLLM_VERSION" cache_protocol=fresh_server \
+  --metadata "output_cap=$CAP" "scheduler=closed-batch-${mode}${sched_suffix}" "batch_size=$N" "dataset=$DATASET" "vllm_version=$VLLM_VERSION" cache_protocol=fresh_server \
   --save-result --save-detailed \
   --result-dir "$OUT" --result-filename "$name.json" \
   2>&1 | tee "$OUT/$name.bench.log"

@@ -40,6 +40,22 @@ TAG=stock034 STEP_TIMING_HOOK=1 PORT=8100 SYNC=1 bash scripts/run_closed_batch.s
 `predbatch/vllm/` is **not** stock. It is a clone of the fork at the same
 commit as `third_party/vllm`.
 
+**Lease scheduler (fork only).** `SCHED=lease-mlp` runs our
+`LengthAwareScheduler` with the trained MLP length predictor, the same setup
+as `lease-mlp` in `run_lease_replay.sh`. It is sync-only, so it needs `SYNC=1`:
+
+```bash
+source .venv-vllm312/bin/activate
+SCHED=lease-mlp SYNC=1 bash scripts/run_closed_batch.sh
+```
+
+Compare it with the fork's `closed-n16-cap512-sync` run. In a closed batch the
+lease scheduler has nothing to reorder, so `schedule_ms` and `update_ms` show
+only its added cost. The MLP runs in the model runner, so its cost appears in
+`execute_ms` and `wait_ms`, not in the scheduler columns. `LEASE_ITERS`
+(default 8) and `PREDICTOR` override the lease length and checkpoint. Outputs
+are named `...-sync-lease-mlp`.
+
 The script:
 
 1. Takes the first N prompts. It refuses to run if they could overflow the KV
@@ -142,6 +158,7 @@ Same setup (N=16, cap 512). Each stock run: 16/16 requests, 0 preemptions.
 ## Next
 
 - Rerun with `--ignore-eos` and sweep N.
-- Run the lease scheduler as a closed batch to measure its overhead alone.
+- Run the lease scheduler as a closed batch (`SCHED=lease-mlp SYNC=1`) and
+  add its numbers here.
 - Use the timer in open-loop runs (`run_lease_replay.sh`).
 - Rerun after any rebuild of `third_party/vllm`.
