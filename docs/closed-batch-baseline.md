@@ -20,40 +20,41 @@ Environment problems found along the way are in
 
 ```bash
 source .venv-vllm312/bin/activate
-bash scripts/run_closed_batch.sh                # N=16, cap 512, async
-SYNC=1 bash scripts/run_closed_batch.sh         # --no-async-scheduling
-N=8 CAP=1024 bash scripts/run_closed_batch.sh
+python serving_tests/closed_batch.py                 # N=16, cap 512, async
+python serving_tests/closed_batch.py --sync          # --no-async-scheduling
+python serving_tests/closed_batch.py --n 8 --cap 1024
 ```
 
-Other options: `DATASET`, `OUT` (default `runs/closed-batch`), `PORT`, `TAG`
-(suffix for output names), `KV_TOKENS`, `ALLOW_PREEMPT`.
+Other options: `--dataset`, `--out` (default `runs/closed-batch`), `--port`,
+`--tag` (suffix for output names), `--kv-tokens`, `--allow-preempt`. Run
+`python serving_tests/closed_batch.py --help` for the full list.
 
 **Stock vLLM 0.34.0** (the version `runs/vicuna-baseline` used) is in the
 outer venv. Its source has no timer, so it gets one through a hook:
 
 ```bash
 source /lambda/nfs/ese6800/.venv-vllm/bin/activate
-TAG=stock034 STEP_TIMING_HOOK=1 PORT=8100 bash scripts/run_closed_batch.sh
-TAG=stock034 STEP_TIMING_HOOK=1 PORT=8100 SYNC=1 bash scripts/run_closed_batch.sh
+python serving_tests/closed_batch.py --tag stock034 --step-timing-hook --port 8100
+python serving_tests/closed_batch.py --tag stock034 --step-timing-hook --port 8100 --sync
 ```
 
 `predbatch/vllm/` is **not** stock. It is a clone of the fork at the same
 commit as `third_party/vllm`.
 
-**Lease scheduler (fork only).** `SCHED=lease-mlp` runs our
+**Lease scheduler (fork only).** `--sched lease-mlp` runs our
 `LengthAwareScheduler` with the trained MLP length predictor, the same setup
-as `lease-mlp` in `run_lease_replay.sh`. It is sync-only, so it needs `SYNC=1`:
+as `lease-mlp` in `run_lease_replay.sh`. It is sync-only, so it needs `--sync`:
 
 ```bash
 source .venv-vllm312/bin/activate
-SCHED=lease-mlp SYNC=1 bash scripts/run_closed_batch.sh
+python serving_tests/closed_batch.py --sched lease-mlp --sync
 ```
 
 Compare it with the fork's `closed-n16-cap512-sync` run. In a closed batch the
 lease scheduler has nothing to reorder, so `schedule_ms` and `update_ms` show
 only its added cost. The MLP runs in the model runner, so its cost appears in
-`execute_ms` and `wait_ms`, not in the scheduler columns. `LEASE_ITERS`
-(default 8) and `PREDICTOR` override the lease length and checkpoint. Outputs
+`execute_ms` and `wait_ms`, not in the scheduler columns. `--lease-iters`
+(default 8) and `--predictor` override the lease length and checkpoint. Outputs
 are named `...-sync-lease-mlp`.
 
 The script:
@@ -70,11 +71,12 @@ The script:
 
 | File | What it does |
 |---|---|
-| `scripts/run_closed_batch.sh` | Runs one configuration end to end |
+| `serving_tests/closed_batch.py` | Runs one configuration end to end |
 | `third_party/vllm/vllm/v1/engine/step_timing.py` | Per-step timer |
 | `third_party/vllm/vllm/v1/engine/core.py` | Turns the timer on and closes it at shutdown |
-| `scripts/summarize_step_timing.py` | Summarizes the timer output |
-| `scripts/step_timing_hook/sitecustomize.py` | Adds the timer to an unmodified vLLM |
+| `serving_tests/summarize_step_timing.py` | Summarizes the timer output |
+| `serving_tests/step_timing_hook/sitecustomize.py` | Adds the timer to an unmodified vLLM |
+| `tests/test_closed_batch.py` | Offline checks of run names, flags and the KV check |
 
 ### Timer
 
@@ -92,8 +94,8 @@ per engine step:
 
 With async scheduling, one batch's phases can land in different records.
 
-**Hook for unmodified vLLM:** `STEP_TIMING_HOOK=1` puts
-`scripts/step_timing_hook` on the server's `PYTHONPATH`. Python then runs its
+**Hook for unmodified vLLM:** `--step-timing-hook` puts
+`serving_tests/step_timing_hook` on the server's `PYTHONPATH`. Python then runs its
 `sitecustomize.py` at startup in every process, including the EngineCore
 subprocess. When `vllm.v1.engine.core` is imported, the hook wraps
 `EngineCore.__init__` to attach the same `StepTimer` (loaded by file path
@@ -104,7 +106,7 @@ changed. The server log shows `[step_timing_hook] attached StepTimer ...`.
 ### Summary script
 
 ```bash
-python scripts/summarize_step_timing.py runs/closed-batch/<name>.steps.jsonl
+python serving_tests/summarize_step_timing.py runs/closed-batch/<name>.steps.jsonl
 ```
 
 It summarizes only the measured run and skips the warmups. It reports
@@ -158,7 +160,7 @@ Same setup (N=16, cap 512). Each stock run: 16/16 requests, 0 preemptions.
 ## Next
 
 - Rerun with `--ignore-eos` and sweep N.
-- Run the lease scheduler as a closed batch (`SCHED=lease-mlp SYNC=1`) and
+- Run the lease scheduler as a closed batch (`--sched lease-mlp --sync`) and
   add its numbers here.
 - Use the timer in open-loop runs (`run_lease_replay.sh`).
 - Rerun after any rebuild of `third_party/vllm`.

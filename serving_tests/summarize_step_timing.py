@@ -8,8 +8,8 @@ first). The first record of each burst has its `gap_ms` dropped because it
 includes idle time.
 
 Usage:
-  python scripts/summarize_step_timing.py runs/closed-batch/X.steps.jsonl
-  python scripts/summarize_step_timing.py X.steps.jsonl --burst all --json out.json
+  python serving_tests/summarize_step_timing.py runs/closed-batch/X.steps.jsonl
+  python serving_tests/summarize_step_timing.py X.steps.jsonl --burst all --json out.json
 """
 
 import argparse

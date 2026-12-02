@@ -1,6 +1,7 @@
 # Discrepancies between the docs/scripts and the current GPU node
 
-Found on 2026-11-30 while getting `scripts/run_closed_batch.sh` running on the
+Found on 2026-11-30 while getting the closed-batch runner (then
+`scripts/run_closed_batch.sh`, now `serving_tests/closed_batch.py`) running on the
 A100-40GB node (`/lambda/nfs/ese6800/predbatch`). Each item lists what the repo
 assumes, what is actually on the node, what is affected, and how the
 closed-batch script handles it.
@@ -62,7 +63,7 @@ Recreating the any-turn file needs gated LMSYS-Chat-1M access (`hf auth login`)
 and the exporter command in `docs/vicuna-vllm.md`.
 
 **Closed-batch script:** defaults to `data/vicuna13b-test.jsonl`. Set
-`DATASET=data/vicuna13b-test-any-turn.jsonl` once that file exists. Its KV-fit
+`--dataset data/vicuna13b-test-any-turn.jsonl` once that file exists. Its KV-fit
 check runs on whichever file is used. Results record the dataset in metadata
 and `dataset.sha256`.
 
@@ -123,7 +124,7 @@ exactly that path, so `model-path.txt` is unchanged.
 ## Smaller notes
 
 - KV capacity on this A100-40GB is 14,080 tokens (3.44× a 4,096-token
-  context). `run_closed_batch.sh` refuses N/cap combinations whose worst case
+  context). `closed_batch.py` refuses N/cap combinations whose worst case
   could exceed it. With the first-turn prompts, cap 512 fits N ≤ 16, cap 1024
   fits N ≤ 12, and cap 2048 fits N ≤ 4.
 - `run_lease_replay.sh` always uses `--no-async-scheduling`. The original
