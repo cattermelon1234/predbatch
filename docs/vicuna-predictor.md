@@ -61,6 +61,46 @@ train/validation scores to `summary.json`. The full-data reference run scored
 0.659 and 0.690 validation R² respectively. These are historical response
 lengths, with served-length accuracy measured separately.
 
+## Intermediate-layer head (layer 20)
+
+The [layer ablation](../experiments/layer_ablation/README.md) found that block 20 predicted
+better than the final layer when trained on a small subset. To check this on the full data,
+extract the raw residual stream after block 20 from the same prepared inputs. This path uses
+Transformers rather than vLLM and loads only the first 20 blocks. Padding is per batch, so
+use a small batch size:
+
+```bash
+python -m scripts.build_vicuna_dataset extract --layer 20 --batch-size 4 \
+  --input data/vicuna-prepared --output data/vicuna-layer20
+python -m scripts.train_vicuna_full --data data/vicuna-layer20 --output runs/vicuna-heads-layer20
+```
+
+The trainer defaults match the bundled head (width 128, at most 12 epochs, patience 3). Use
+`--width`, `--epochs`, and `--patience` to train longer or wider; `summary.json` records them.
+
+To score the existing final-layer head on the same rows, extract its features for the
+validation split only. Training conversations are skipped without a forward pass:
+
+```bash
+python -m scripts.build_vicuna_dataset extract --splits validation \
+  --input data/vicuna-prepared --output data/vicuna-final-validation
+python -m scripts.compare_vicuna_heads \
+  --baseline-data data/vicuna-final-validation \
+  --baseline-checkpoint models/vicuna-length-predictor/mlp128.safetensors \
+  --candidate-data data/vicuna-layer20 \
+  --candidate-checkpoint runs/vicuna-heads-layer20/mlp.safetensors \
+  --output runs/vicuna-heads-layer20/comparison-validation.json
+```
+
+The comparison matches rows by `(conversation_id, message_index)` and checks that the
+labels agree. It reports MAE, RMSE, R², Pearson and Spearman for each head, plus a paired
+MAE difference with a bootstrap that resamples whole conversations. Both heads choose their
+epoch on validation, so both validation scores are optimistic.
+
+An intermediate-layer head is saved with `contract_version` 2 and a `hidden_layer` value.
+The serving fork accepts only contract 1, so it will reject this head until the scheduler
+can supply block-20 states.
+
 Use `ridge.safetensors` or `mlp.safetensors` as `predictor_checkpoint` in the
 [vLLM fork's length-aware scheduler](https://github.com/cattermelon1234/vllm/blob/5389e7bfcdef21f26ab2169303f197b093fd281a/docs/features/length_aware_scheduling.md#trained-predictor).
 Normalization is folded into the exported weights. Keep prompts, features,

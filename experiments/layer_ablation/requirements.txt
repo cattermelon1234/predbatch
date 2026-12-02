@@ -1,0 +1,9 @@
+# Separate environment: do not downgrade the serving fork's Transformers installation.
+torch==2.14.0
+transformers==4.57.6
+numpy>=2.2,<3
+safetensors>=0.6,<1
+sentencepiece==0.2.1
+fschat==0.2.36
+datasets>=3,<5
+matplotlib>=3.9,<4

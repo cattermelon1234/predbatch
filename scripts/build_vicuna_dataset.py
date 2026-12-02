@@ -34,6 +34,7 @@ FEATURE_SCHEMA = "predbatch.vicuna.hidden-states.v1"
 POOL_WINDOWS = {"mean_pool": None, "last8_pool": 8, "last32_pool": 32}
 FEATURE_AXES = {"last_token": (), **dict.fromkeys(POOL_WINDOWS, ()), "last64_hidden_states": (64,)}
 DEFAULT_FEATURES = ("last_token",)
+FINAL_CONVENTION = "Final RMSNorm states within the prompt, without further normalization"
 LABELS = (
     "conversation_id",
     "message_index",
@@ -171,7 +172,8 @@ def initialize(prepared, staging, manifest):
             writer.writeheader()
         for job in jobs(prepared):
             for row in job["rows"]:
-                writers[row["split"]].writerow(row)
+                if row["split"] in writers:
+                    writers[row["split"]].writerow(row)
     for info in manifest["splits"].values():
         for name, filename in info["features"].items():
             matrix = np.lib.format.open_memmap(
@@ -182,10 +184,28 @@ def initialize(prepared, staging, manifest):
             )
             matrix.flush()
     write_json(staging / "manifest.json", manifest)
-    write_json(staging / "progress.json", {"conversations": 0, "rows": dict.fromkeys(SPLITS, 0)})
+    write_json(
+        staging / "progress.json",
+        {"conversations": 0, "rows": dict.fromkeys(manifest["splits"], 0)},
+    )
 
 
-def extract(prepared, output, batch_size, runtime, encode, features=DEFAULT_FEATURES):
+def layer_convention(layer):
+    if layer is None:
+        return FINAL_CONVENTION
+    return f"Residual stream after decoder block {layer} within the prompt, without normalization"
+
+
+def extract(
+    prepared,
+    output,
+    batch_size,
+    runtime,
+    encode,
+    features=DEFAULT_FEATURES,
+    layer=None,
+    splits=None,
+):
     source = json.loads((prepared / "manifest.json").read_text())
     if source.get("schema") != PREPARED_SCHEMA:
         raise ValueError("Run prepare to create a single inputs.jsonl for extraction")
@@ -198,13 +218,17 @@ def extract(prepared, output, batch_size, runtime, encode, features=DEFAULT_FEAT
         for name, axes in FEATURE_AXES.items()
         if name in features
     }
-    counts = source["rows"]
+    if splits is not None and (not splits or set(splits) - source["rows"].keys()):
+        raise ValueError(f"Choose splits from {sorted(source['rows'])}")
+    counts = {
+        split: count for split, count in source["rows"].items() if splits is None or split in splits
+    }
     manifest = {
         **source,
         "schema": FEATURE_SCHEMA,
         "feature_shapes": shapes,
         "dtype": "<f2",
-        "feature_convention": "Final RMSNorm states within the prompt, without further normalization",
+        "feature_convention": layer_convention(layer),
         "label": "Recorded reply retokenized without added BOS or EOS",
         "key_columns": ["conversation_id", "message_index"],
         "splits": {
@@ -218,6 +242,11 @@ def extract(prepared, output, batch_size, runtime, encode, features=DEFAULT_FEAT
         "batch_size": batch_size,
         "runtime": runtime,
     }
+    if layer is not None:
+        # Omitted for final-layer exports so existing manifests still resume and match.
+        manifest["hidden_layer"] = layer
+    if splits is not None:
+        manifest["extracted_splits"] = sorted(counts)
     output.parent.mkdir(parents=True, exist_ok=True)
     with output.with_name(output.name + ".lock").open("a") as lock:
         fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
@@ -256,9 +285,19 @@ def extract(prepared, output, batch_size, runtime, encode, features=DEFAULT_FEAT
                 f"Committed {cursor:,} conversations, {sum(positions.values()):,} rows", flush=True
             )
 
-        for batch_index in range((source["conversations"] - cursor + batch_size - 1) // batch_size):
-            batch = list(islice(pending, batch_size))
-            activations = encode(batch)
+        batches = 0
+        while True:
+            # Conversations without a selected split are skipped without a forward pass.
+            batch, consumed = [], 0
+            for job in pending:
+                consumed += 1
+                if any(row["split"] in counts for row in job["rows"]):
+                    batch.append(job)
+                    if len(batch) == batch_size:
+                        break
+            if not consumed:
+                break
+            activations = encode(batch) if batch else ()
             for job, states in zip(batch, activations, strict=True):
                 if (
                     states.shape != (len(job["input_ids"]), source["hidden_size"])
@@ -266,6 +305,8 @@ def extract(prepared, output, batch_size, runtime, encode, features=DEFAULT_FEAT
                 ):
                     raise ValueError("Expected native FP16 token states with the prepared shape")
                 for row in job["rows"]:
+                    if row["split"] not in counts:
+                        continue
                     boundary = row["prompt_token_count"]
                     if not 0 < boundary <= len(states):
                         raise ValueError("Invalid prompt boundary")
@@ -275,8 +316,9 @@ def extract(prepared, output, batch_size, runtime, encode, features=DEFAULT_FEAT
                             raise ValueError(f"Nonfinite values for {name}")
                         arrays[split, name][positions[split]] = value
                     positions[split] += 1
-                cursor += 1
-            if (batch_index + 1) % 8 == 0:
+            cursor += consumed
+            batches += 1
+            if batches % 8 == 0:
                 commit()
         if positions != counts or cursor != source["conversations"]:
             raise ValueError("Extracted counts differ from prepared inputs")
@@ -342,6 +384,64 @@ def vllm_encoder(batch_size):
     return encode
 
 
+def block_state_encoder(model, device, pad_token_id=0):
+    """Return unnormalized residual states from a model truncated after the chosen block."""
+
+    import torch
+
+    model = model.eval().requires_grad_(False)
+
+    @torch.inference_mode()
+    def encode(inputs):
+        longest = max(len(job["input_ids"]) for job in inputs)
+        ids = torch.full((len(inputs), longest), pad_token_id, dtype=torch.long)
+        attention = torch.zeros_like(ids)
+        for row, job in enumerate(inputs):
+            ids[row, : len(job["input_ids"])] = torch.tensor(job["input_ids"])
+            attention[row, : len(job["input_ids"])] = 1
+        states = model(
+            input_ids=ids.to(device), attention_mask=attention.to(device), use_cache=False
+        ).last_hidden_state
+        # Right padding leaves every real token's causal context unchanged.
+        for row, job in enumerate(inputs):
+            yield states[row, : len(job["input_ids"])].to("cpu", torch.float16).numpy()
+
+    return encode
+
+
+def check_block_states(encode):
+    prefix = [1, 16644, 29901, 306, 2444]
+    isolated, packed = list(encode([{"input_ids": prefix}, {"input_ids": prefix + [42, 43, 44]}]))
+    relative_error = np.linalg.norm(
+        isolated.astype(np.float32) - packed[: len(prefix)].astype(np.float32)
+    ) / np.linalg.norm(isolated.astype(np.float32))
+    if not np.isfinite(relative_error) or relative_error > 0.01:
+        raise ValueError(f"Causal hidden-state check failed: {relative_error}")
+
+
+def transformers_encoder(layer):
+    """Load only the first `layer` Vicuna blocks; later weights are never materialized."""
+    import torch
+    from transformers import AutoConfig, AutoModel
+
+    config = AutoConfig.from_pretrained(MODEL, revision=MODEL_REVISION)
+    if not 0 < layer <= config.num_hidden_layers:
+        raise ValueError(f"--layer must be between 1 and {config.num_hidden_layers}")
+    model = AutoModel.from_pretrained(
+        MODEL,
+        revision=MODEL_REVISION,
+        num_hidden_layers=layer,
+        torch_dtype=torch.float16,
+        attn_implementation="sdpa",
+    ).to("cuda")
+    if len(model.layers) != layer:
+        raise ValueError("Model was not truncated to the requested block")
+    model.norm = torch.nn.Identity()
+    encode = block_state_encoder(model, "cuda", config.pad_token_id or 0)
+    check_block_states(encode)
+    return encode
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     commands = parser.add_subparsers(dest="stage", required=True)
@@ -354,6 +454,20 @@ def main():
     extract_args.add_argument("--input", type=Path, required=True)
     extract_args.add_argument("--output", type=Path, required=True)
     extract_args.add_argument("--batch-size", type=int, default=32)
+    extract_args.add_argument(
+        "--layer",
+        type=int,
+        default=None,
+        help="Save the raw residual stream after this decoder block with Transformers "
+        "(default: final RMSNorm through vLLM)",
+    )
+    extract_args.add_argument(
+        "--splits",
+        choices=SPLITS,
+        nargs="+",
+        default=None,
+        help="Extract only these splits; other conversations get no forward pass (default: all)",
+    )
     extract_args.add_argument(
         "--features",
         choices=tuple(FEATURE_AXES),
@@ -387,20 +501,36 @@ def main():
 
         if not torch.cuda.is_available() or torch.cuda.device_count() != 1:
             raise RuntimeError("Expose one CUDA GPU for extraction")
-        runtime = {name: version(name) for name in ("vllm", "torch", "transformers")} | {
+        backend = ("vllm",) if args.layer is None else ()
+        runtime = {name: version(name) for name in (*backend, "torch", "transformers")} | {
             "gpu": torch.cuda.get_device_name(0),
             "cuda": torch.version.cuda,
             "builder_sha256": file_sha256(Path(__file__)),
         }
+        if args.layer is not None:
+            runtime["backend"] = "transformers"
         encoder = None
 
         def encode(batch):
             nonlocal encoder
             if encoder is None:
-                encoder = vllm_encoder(args.batch_size)
+                encoder = (
+                    vllm_encoder(args.batch_size)
+                    if args.layer is None
+                    else transformers_encoder(args.layer)
+                )
             return encoder(batch)
 
-        extract(args.input, args.output, args.batch_size, runtime, encode, args.features)
+        extract(
+            args.input,
+            args.output,
+            args.batch_size,
+            runtime,
+            encode,
+            args.features,
+            args.layer,
+            args.splits,
+        )
 
 
 if __name__ == "__main__":
