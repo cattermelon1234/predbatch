@@ -69,7 +69,8 @@ For the lease scheduler's natural-lengths sweep, plus curves against the FCFS
 baseline, there is one command:
 
 ```bash
-bash serving_tests/run_natural_lease_mlp.sh
+bash serving_tests/run_natural_lease_mlp.sh          # sync lease vs sync FCFS baseline
+bash serving_tests/run_natural_lease_mlp.sh async    # async FCFS baseline + async lease
 ```
 
 ## Schedulers (every evaluation)
@@ -77,11 +78,16 @@ bash serving_tests/run_natural_lease_mlp.sh
 | Option | Scheduler |
 |---|---|
 | `--sched fcfs` (default) | vLLM's default FCFS scheduler |
-| `--sched lease-mlp --sync` | Our `LengthAwareScheduler`, predictions from the trained MLP |
-| `--sched lease-oracle --sync` | Our `LengthAwareScheduler`, predictions from a lookup of the true lengths |
+| `--sched lease-mlp` | Our lease scheduler, predictions from the trained MLP |
+| `--sched lease-oracle` | Our lease scheduler, predictions from a lookup of the true lengths |
 
-The lease scheduler only runs with sync scheduling, so use `--sync` for every
-run you compare against it. Other options:
+`--sync` selects synchronous scheduling for any of them: the lease scheduler
+is then `LengthAwareScheduler`. Without `--sync`, FCFS uses vLLM's default async
+scheduling and the lease scheduler is `AsyncLengthAwareScheduler`, which
+overlaps host scheduling with GPU execution (predictions arrive one step
+later). Compare runs with the same mode: sync lease against sync FCFS, async
+lease against async FCFS. Run names show the mode (`sync-lease-mlp`,
+`async-lease-mlp`). Other options:
 
 - `--lease-iters K` (default 8): decode steps an admitted request is protected
   from preemption. Non-default values appear in run names (`-k32`).

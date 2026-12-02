@@ -38,6 +38,8 @@ from pathlib import Path
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
 HERE = Path(__file__).resolve().parent
 LEASE_SCHEDULER = "vllm.v1.core.sched.length_aware_scheduler.LengthAwareScheduler"
+# The same lease policy with host scheduling overlapped with GPU execution.
+ASYNC_LEASE_SCHEDULER = "vllm.v1.core.sched.length_aware_scheduler.AsyncLengthAwareScheduler"
 MAX_MODEL_LEN = 4096
 DEFAULT_DATASET = Path("data/vicuna13b-test.jsonl")
 DEFAULT_LEASE_ITERS = 8
@@ -55,7 +57,8 @@ def add_server_args(parser: argparse.ArgumentParser, oracle: bool = True) -> Non
         choices=choices,
         default="fcfs",
         help="fcfs: vLLM's default scheduler. lease-mlp / lease-oracle: the fork's "
-        "LengthAwareScheduler with the trained MLP or with oracle lengths (need --sync)",
+        "lease scheduler with the trained MLP or with oracle lengths. With --sync the "
+        "LengthAwareScheduler; without it the AsyncLengthAwareScheduler",
     )
     parser.add_argument(
         "--sync", action="store_true", help="--no-async-scheduling (default: async)"
@@ -111,8 +114,6 @@ def add_server_args(parser: argparse.ArgumentParser, oracle: bool = True) -> Non
 
 
 def check_server_args(parser: argparse.ArgumentParser, args: argparse.Namespace) -> None:
-    if args.sched != "fcfs" and not args.sync:
-        parser.error(f"--sched {args.sched} needs --sync (the lease scheduler is sync-only)")
     if args.lease_iters <= 0:
         parser.error("--lease-iters must be positive")
     if args.sched == "lease-oracle":
@@ -294,7 +295,8 @@ def server_command(
             "oracle_length_file": str(oracle_file.resolve()),
         }
     additional = json.dumps({"length_aware_scheduler": config})
-    return cmd + ["--scheduler-cls", LEASE_SCHEDULER, "--additional-config", additional]
+    scheduler = LEASE_SCHEDULER if args.sync else ASYNC_LEASE_SCHEDULER
+    return cmd + ["--scheduler-cls", scheduler, "--additional-config", additional]
 
 
 def bench_command(

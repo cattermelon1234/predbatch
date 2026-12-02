@@ -43,7 +43,8 @@ commit as `third_party/vllm`.
 
 **Lease scheduler (fork only).** `--sched lease-mlp` runs our
 `LengthAwareScheduler` with the trained MLP length predictor, the same setup
-as `lease-mlp` in `run_lease_replay.sh`. It is sync-only, so it needs `--sync`:
+as `lease-mlp` in `run_lease_replay.sh`. With `--sync` it runs the synchronous
+`LengthAwareScheduler`; without it, the `AsyncLengthAwareScheduler`:
 
 ```bash
 source .venv/bin/activate   # built by scripts/setup_node.sh
