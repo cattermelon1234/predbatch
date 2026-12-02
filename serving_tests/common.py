@@ -142,6 +142,11 @@ def tag_suffix(args: argparse.Namespace) -> str:
     return f"-{args.tag}" if args.tag else ""
 
 
+def has_weights(model_dir: Path) -> bool:
+    """Whether a model folder holds weight files (safetensors or .bin shards)."""
+    return any(model_dir.glob("*.safetensors")) or any(model_dir.glob("*.bin"))
+
+
 def resolve_model_dir(args: argparse.Namespace) -> Path:
     """--model-dir, else the fp16 model recorded in
     runs/vicuna-baseline/model-path.txt. That file is committed from one
@@ -166,8 +171,12 @@ def resolve_model_dir(args: argparse.Namespace) -> Path:
     )
     if found.returncode == 0 and found.stdout.strip():
         local = Path(found.stdout.strip().splitlines()[-1])
-        print(f"model-path.txt points to {recorded}, not on this machine; using {local}")
-        return local
+        # A cached snapshot can hold only config and tokenizer files (fetched by
+        # something else); vLLM then finds no weights. Treat that as missing.
+        if has_weights(local):
+            print(f"model-path.txt points to {recorded}, not on this machine; using {local}")
+            return local
+        print(f"{local} has no weight files; completing the download")
     # Not cached here: download the same pinned revision (public repo, no login).
     print(
         f"{repo}@{revision[:8]} is not on this machine; downloading it into the Hugging "
