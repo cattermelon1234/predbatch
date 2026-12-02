@@ -1,0 +1,8 @@
+run                                   done  out tokens          out tok/s          mean TTFT           p95 TTFT           p50 TPOT           p95 TPOT            p95 E2E
+------------------------------------------------------------------------------------------------------------------------------------------------------------------------
+async-compare-n50/fcfs-sync          50/50       14091              361.2              735.2             2345.7               29.1               31.8            18694.0
+async-compare-n50/fcfs-async         50/50       14004      371.0 ( +2.7%)+      445.2 (-39.4%)+     1662.6 (-29.1%)+       27.8 ( -4.6%)+       30.6 ( -3.7%)+    17105.1 ( -8.5%)+
+async-compare-n50/lease-mlp          50/50       14101      350.1 ( -3.1%)        74.8 (-89.8%)+      158.8 (-93.2%)+       29.7 ( +2.0%)        39.0 (+22.7%)     19055.9 ( +1.9%) 
+async-compare-n50/lease-mlp-async    50/50       13647      357.7 ( -1.0%)       108.8 (-85.2%)+      204.8 (-91.3%)+       27.9 ( -4.0%)+       34.4 ( +8.1%)     17360.4 ( -7.1%)+
+Times in ms. Changes are relative to the first run; '+' marks at least 1% better.
+Output token totals differ, so runs generated different text; compare latency per token more than totals.

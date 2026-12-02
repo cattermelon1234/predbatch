@@ -1,0 +1,50 @@
+Namespace(subparser='bench', bench_type='serve', dispatch_function=<function BenchmarkServingSubcommand.cmd at 0x761932e69e40>, trust_remote_code=False, seed=42, num_prompts=50, dataset_name='custom', no_stream=False, dataset_path='/home/ubuntu/ese6800/predbatch/data/vicuna13b-test-any-turn.jsonl', no_oversample=True, skip_chat_template=True, enable_multimodal_chat=False, disable_shuffle=False, custom_output_len=2048, custom_ensure_client_side_data=False, spec_bench_output_len=256, spec_bench_category=None, sharegpt_output_len=None, timed_trace_chunk_hash_size=16, timed_trace_sec_multiplier=1, timed_trace_label_timestamp='timestamp', timed_trace_label_input_length='input_length', timed_trace_label_output_length='output_length', timed_trace_label_hash_ids='hash_ids', blazedit_min_distance=0.0, blazedit_max_distance=1.0, asr_max_audio_len_sec=inf, asr_min_audio_len_sec=0.0, random_input_len=1024, random_output_len=128, random_range_ratio='0.0', random_prefix_len=0, random_batch_size=1, no_reranker=False, random_mm_base_items_per_request=1, random_mm_num_mm_items_range_ratio=0.0, random_mm_limit_mm_per_prompt={'image': 255, 'video': 1}, random_mm_bucket_config={(256, 256, 1): 0.5, (720, 1280, 1): 0.5, (720, 1280, 16): 0.0}, random_mm_video_encode_fps=30.0, hf_subset=None, hf_split=None, hf_name=None, hf_output_len=None, bfcl_categories=None, prefix_repetition_prefix_len=256, prefix_repetition_suffix_len=256, prefix_repetition_num_prefixes=10, prefix_repetition_output_len=128, speed_bench_dataset_subset='qualitative', speed_bench_output_len=4096, speed_bench_category=None, label=None, backend='vllm', base_url='http://127.0.0.1:8000', host='127.0.0.1', port=8000, endpoint='/v1/completions', header=None, max_concurrency=None, model='/lambda/nfs/ese6800/hf-home/hub/models--lmsys--vicuna-13b-v1.5/snapshots/c8327bf999adbd2efe2e75f6509fa01436100dc2', input_len=None, output_len=None, tokenizer='/lambda/nfs/ese6800/hf-home/hub/models--lmsys--vicuna-13b-v1.5/snapshots/c8327bf999adbd2efe2e75f6509fa01436100dc2', tokenizer_mode='slow', use_beam_search=False, logprobs=None, request_rate=2.0, burstiness=1.0, probe_request_rate=0.0, disable_tqdm=False, num_warmups=20, profile=False, save_result=True, save_detailed=True, append_result=False, metadata=['output_cap=2048', 'scheduler=fcfs-sync', 'cache_protocol=fresh_server', 'lease_iterations=8', 'starvation_interval_ms=0', 'early_token_bonus=0', 'async_scheduling=0'], result_dir='/home/ubuntu/ese6800/predbatch/runs/async-compare-n50', result_filename='fcfs-sync.json', ignore_eos=False, self_timed=None, percentile_metrics='ttft,tpot,itl,e2el', metric_percentiles='50,95,99', goodput=None, request_id_prefix='bench-a61b0bf5-', top_p=None, top_k=None, min_p=None, temperature=0.0, frequency_penalty=None, presence_penalty=None, repetition_penalty=None, served_model_name='vicuna-13b', lora_modules=None, lora_assignment='random', ramp_up_strategy=None, ramp_up_start_rps=None, ramp_up_end_rps=None, ready_check_timeout_sec=0, chat_template_kwargs=None, extra_body=None, skip_tokenizer_init=False, insecure=False, plot_timeline=False, timeline_itl_thresholds='25,50', plot_dataset_stats=False, logging_config=LoggingConfig(log_level='INFO', formatter='text', configure_logging=True, pylogging_config_file=None))
+(MainProcess pid=41826) INFO 12-02 20:11:08 [datasets.py:310] Skipping oversampling. Total samples: 50.
+Starting initial single prompt test run...
+Skipping endpoint ready check.
+Warming up with 20 requests...
+  0%|          | 0/20 [00:00<?, ?it/s]  5%|▌         | 1/20 [00:05<01:52,  5.94s/it] 30%|███       | 6/20 [00:06<00:10,  1.29it/s] 85%|████████▌ | 17/20 [00:10<00:01,  2.10it/s]100%|██████████| 20/20 [00:10<00:00,  1.95it/s]
+Warmup run completed.
+Starting main benchmark run...
+Traffic request rate: 2.0
+Burstiness factor: 1.0 (Poisson process)
+Maximum request concurrency: None
+  0%|          | 0/50 [00:00<?, ?it/s]  2%|▏         | 1/50 [00:03<03:11,  3.91s/it]  4%|▍         | 2/50 [00:04<01:30,  1.88s/it]  6%|▌         | 3/50 [00:07<01:52,  2.39s/it] 10%|█         | 5/50 [00:08<01:06,  1.48s/it] 12%|█▏        | 6/50 [00:11<01:19,  1.80s/it] 16%|█▌        | 8/50 [00:12<00:46,  1.11s/it] 18%|█▊        | 9/50 [00:12<00:36,  1.13it/s] 20%|██        | 10/50 [00:12<00:32,  1.24it/s] 22%|██▏       | 11/50 [00:13<00:25,  1.51it/s] 26%|██▌       | 13/50 [00:13<00:17,  2.10it/s] 28%|██▊       | 14/50 [00:16<00:33,  1.06it/s] 30%|███       | 15/50 [00:16<00:26,  1.34it/s] 32%|███▏      | 16/50 [00:16<00:25,  1.35it/s] 34%|███▍      | 17/50 [00:17<00:19,  1.68it/s] 36%|███▌      | 18/50 [00:18<00:22,  1.39it/s] 38%|███▊      | 19/50 [00:18<00:18,  1.64it/s] 40%|████      | 20/50 [00:18<00:15,  1.88it/s] 42%|████▏     | 21/50 [00:21<00:34,  1.19s/it] 46%|████▌     | 23/50 [00:22<00:23,  1.17it/s] 48%|████▊     | 24/50 [00:23<00:21,  1.23it/s] 50%|█████     | 25/50 [00:23<00:15,  1.56it/s] 52%|█████▏    | 26/50 [00:23<00:14,  1.68it/s] 56%|█████▌    | 28/50 [00:24<00:08,  2.63it/s] 58%|█████▊    | 29/50 [00:24<00:09,  2.22it/s] 60%|██████    | 30/50 [00:25<00:08,  2.26it/s] 62%|██████▏   | 31/50 [00:25<00:07,  2.48it/s] 66%|██████▌   | 33/50 [00:26<00:06,  2.56it/s] 68%|██████▊   | 34/50 [00:27<00:08,  1.79it/s] 70%|███████   | 35/50 [00:27<00:07,  2.07it/s] 72%|███████▏  | 36/50 [00:28<00:06,  2.05it/s] 74%|███████▍  | 37/50 [00:28<00:06,  2.04it/s] 76%|███████▌  | 38/50 [00:28<00:04,  2.45it/s] 78%|███████▊  | 39/50 [00:28<00:03,  2.94it/s] 80%|████████  | 40/50 [00:29<00:03,  2.76it/s] 82%|████████▏ | 41/50 [00:31<00:06,  1.32it/s] 84%|████████▍ | 42/50 [00:31<00:04,  1.66it/s] 88%|████████▊ | 44/50 [00:33<00:04,  1.27it/s] 90%|█████████ | 45/50 [00:33<00:03,  1.46it/s] 92%|█████████▏| 46/50 [00:34<00:02,  1.49it/s] 94%|█████████▍| 47/50 [00:34<00:01,  1.52it/s] 96%|█████████▌| 48/50 [00:35<00:01,  1.28it/s] 98%|█████████▊| 49/50 [00:38<00:01,  1.39s/it]100%|██████████| 50/50 [00:39<00:00,  1.28it/s]
+tip: install termplotlib and gnuplot to plot the metrics
+============ Serving Benchmark Result ============
+Successful requests:                     50        
+Failed requests:                         0         
+Request rate configured (RPS):           2.00      
+Benchmark duration (s):                  39.01     
+Total input tokens:                      16279     
+Total generated tokens:                  14091     
+Request throughput (req/s):              1.28      
+Output token throughput (tok/s):         361.19    
+Peak output token throughput (tok/s):    576.00    
+Peak concurrent requests:                23.00     
+Total token throughput (tok/s):          778.46    
+---------------Time to First Token----------------
+Mean TTFT (ms):                          735.20    
+Median TTFT (ms):                        98.97     
+P50 TTFT (ms):                           98.97     
+P95 TTFT (ms):                           2345.70   
+P99 TTFT (ms):                           2397.18   
+-----Time per Output Token (excl. 1st token)------
+Mean TPOT (ms):                          28.65     
+Median TPOT (ms):                        29.11     
+P50 TPOT (ms):                           29.11     
+P95 TPOT (ms):                           31.81     
+P99 TPOT (ms):                           33.66     
+---------------Inter-token Latency----------------
+Mean ITL (ms):                           28.50     
+Median ITL (ms):                         27.91     
+P50 ITL (ms):                            27.91     
+P95 ITL (ms):                            30.11     
+P99 ITL (ms):                            78.62     
+----------------End-to-end Latency----------------
+Mean E2EL (ms):                          8739.92   
+Median E2EL (ms):                        6928.85   
+P50 E2EL (ms):                           6928.85   
+P95 E2EL (ms):                           18694.00  
+P99 E2EL (ms):                           24100.83  
+==================================================
