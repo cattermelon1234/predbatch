@@ -168,14 +168,24 @@ def resolve_model_dir(args: argparse.Namespace) -> Path:
         local = Path(found.stdout.strip().splitlines()[-1])
         print(f"model-path.txt points to {recorded}, not on this machine; using {local}")
         return local
-    raise SystemExit(
-        f"{recorded} (from runs/vicuna-baseline/model-path.txt) is not on this machine, "
-        f"and {repo}@{revision[:8]} is not in its Hugging Face cache. Download it once "
-        "(about 26 GB, no login needed), then rerun:\n"
-        f'  python -c "from huggingface_hub import snapshot_download; '
-        f"print(snapshot_download('{repo}', revision='{revision}'))\"\n"
-        "or pass --model-dir."
+    # Not cached here: download the same pinned revision (public repo, no login).
+    print(
+        f"{repo}@{revision[:8]} is not on this machine; downloading it into the Hugging "
+        "Face cache (about 26 GB, once)...",
+        flush=True,
     )
+    fetched = subprocess.run(
+        [vllm_python(), "-c", code.replace(", local_files_only=True", "")],
+        capture_output=True,
+        text=True,
+        cwd=tempfile.gettempdir(),
+    )
+    if fetched.returncode or not fetched.stdout.strip():
+        raise SystemExit(
+            f"could not download {repo}@{revision[:8]}:\n{fetched.stderr[-1500:]}\n"
+            "Pass --model-dir to use a local copy."
+        )
+    return Path(fetched.stdout.strip().splitlines()[-1])
 
 
 # ---------------------------------------------------------------- workloads

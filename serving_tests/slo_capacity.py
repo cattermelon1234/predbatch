@@ -248,7 +248,7 @@ def describe(found: dict, target: float) -> str:
 def main(argv: list[str] | None = None) -> int:
     args = parse_args(argv)
     common.start(args)
-    rows = natural_lengths.select_rows(common.load_dataset(args.dataset), args)
+    rows = natural_lengths.load_rows(args)
     if args.sched == "lease-oracle":
         reference = json.loads(args.oracle_from.read_text())
         rows = natural_lengths.attach_reference_lengths(

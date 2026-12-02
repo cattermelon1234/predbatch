@@ -71,7 +71,12 @@ baseline, there is one command:
 ```bash
 bash serving_tests/run_natural_lease_mlp.sh          # sync lease vs sync FCFS baseline
 bash serving_tests/run_natural_lease_mlp.sh async    # async FCFS baseline + async lease
+bash serving_tests/run_natural_lease_mlp.sh async runs/natural-lengths-pcie   # another GPU, own folder
 ```
+
+On a machine without the dataset, `natural_lengths.py` and `slo_capacity.py`
+reuse the prompt selection saved in `runs/*/workloads/` (the same prompts),
+and the fp16 model is downloaded on first use (public repo, about 26 GB).
 
 ## Schedulers (every evaluation)
 

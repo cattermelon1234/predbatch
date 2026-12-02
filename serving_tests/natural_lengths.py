@@ -93,6 +93,31 @@ def select_rows(rows: list[dict], args: argparse.Namespace) -> list[dict]:
     return common.take(pool, common.max_requests(args), random.Random(args.seed), "prompts")
 
 
+def load_rows(args: argparse.Namespace) -> list[dict]:
+    """The workload's prompts: selected from --dataset, or, where the dataset is
+    not available (it needs gated Hugging Face access), the identical
+    selection an earlier run saved under runs/*/workloads/."""
+    if args.dataset.is_file():
+        return select_rows(common.load_dataset(args.dataset), args)
+    needed = common.max_requests(args)
+    prefix = f"{workload_spec(args)}-n"
+    saved = []  # (size, path) of saved selections with this cap and seed
+    for path in Path("runs").glob(f"*/workloads/{prefix}*-s{args.seed}.jsonl"):
+        size = path.name[len(prefix) :].split("-s")[0]
+        if size.isdigit() and int(size) >= needed:
+            saved.append((int(size), path))
+    if saved:
+        size, path = min(saved)
+        note = "same prompts" if size == needed else f"each rate sends a prefix of its {size}"
+        print(f"{args.dataset} not found; using the saved selection {path} ({note})")
+        return [json.loads(line) for line in path.open() if line.strip()]
+    raise SystemExit(
+        f"{args.dataset} not found, and no saved selection runs/*/workloads/"
+        f"{prefix}<at least {needed}>-s{args.seed}.jsonl. Copy the dataset from a machine "
+        "that has it, or pull the repo's saved runs."
+    )
+
+
 def bench_order(rows: list[dict], seed: int) -> list[dict]:
     """The order `vllm bench serve` sends a custom dataset in: it seeds
     Python's random with --seed and shuffles the rows. Results come back in
@@ -145,7 +170,7 @@ def class_of(request: dict) -> str:
 def main(argv: list[str] | None = None) -> int:
     args = parse_args(argv)
     common.start(args)
-    rows = select_rows(common.load_dataset(args.dataset), args)
+    rows = load_rows(args)
     if args.sched == "lease-oracle":
         reference = json.loads(args.oracle_from.read_text())
         rows = attach_reference_lengths(rows, reference, args.cap, common.max_requests(args))
