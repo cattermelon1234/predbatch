@@ -8,6 +8,9 @@
 #   bash scripts/run_lease_replay.sh lease-80   # just one
 #   bash scripts/run_lease_replay.sh fcfs-sync lease-mlp lease-80
 #   bash scripts/run_lease_replay.sh lease-mlp-aging lease-mlp-early lease-mlp-aging-early
+#   bash scripts/run_lease_replay.sh fcfs-async lease-mlp-async   # async scheduling
+# Append -async to fcfs-sync's FCFS (as fcfs-async) or any lease-mlp arm to overlap
+# host scheduling with GPU execution; every other arm runs synchronously.
 # PREDICTOR overrides the MLP checkpoint used by lease-mlp.
 # Override VLLM_FORK to use a separate checkout during migration.
 # Bootstrap a reference with fcfs-sync, then set BASELINE to its saved JSON.
@@ -44,7 +47,7 @@ PORT=8000
 if (($#)); then CONFIGS=("$@"); else CONFIGS=(fcfs-sync lease-100 lease-80 lease-50); fi
 for name in "${CONFIGS[@]}"; do
   case "$name" in
-    fcfs-sync|lease-100|lease-80|lease-50) ;;
+    fcfs-sync|fcfs-async|lease-100|lease-80|lease-50) ;;
     lease-fcfs-2|lease-fcfs-4|lease-fcfs-8|lease-fcfs-16|lease-fcfs-32) ;;
     lease-mlp|lease-mlp-aging|lease-mlp-early|lease-mlp-aging-early|lease-sjf-whole|lease-adaptive-*)
       [[ -f "$PREDICTOR" ]] || { echo "Missing predictor checkpoint: $PREDICTOR" >&2; exit 1; } ;;
@@ -127,7 +130,9 @@ PY_RESUME
   starvation_interval_ms=0
   early_token_bonus=0
   case_lease_iters="$LEASE_ITERS"
-  case "$name" in
+  async_scheduling=0
+  [[ "$name" = *-async ]] && async_scheduling=1
+  case "${name%-async}" in
     lease-100) acc=1.0 ;;
     lease-80) acc=0.8 ;;
     lease-50) acc=0.5 ;;
@@ -177,8 +182,10 @@ PY
       --additional-config "$case_config"
     )
   elif [[ "$name" = lease-mlp* ]]; then
+    scheduler_cls=LengthAwareScheduler
+    ((async_scheduling)) && scheduler_cls=AsyncLengthAwareScheduler
     extra=(
-      --scheduler-cls vllm.v1.core.sched.length_aware_scheduler.LengthAwareScheduler
+      --scheduler-cls "vllm.v1.core.sched.length_aware_scheduler.$scheduler_cls"
       --additional-config "{\"length_aware_scheduler\":{\"lease_iterations\":$LEASE_ITERS,\"predictor_checkpoint\":\"$PREDICTOR\",\"starvation_interval_ms\":$starvation_interval_ms,\"early_token_bonus\":$early_token_bonus,\"prediction_log_file\":\"$prediction_log\"}}"
     )
   fi
@@ -198,7 +205,7 @@ PY
     --enable-prefix-caching \
     --scheduling-policy fcfs \
     --generation-config vllm \
-    --no-async-scheduling \
+    "$( ((async_scheduling)) && echo --async-scheduling || echo --no-async-scheduling)" \
     ${extra[@]+"${extra[@]}"} \
     > "$OUT/$name.server.log" 2>&1 &
   server_pid=$!
@@ -228,7 +235,7 @@ PY
     --metric-percentiles 50,95,99 \
     --metadata "output_cap=$CAP" "scheduler=$name" cache_protocol=fresh_server \
       "lease_iterations=$case_lease_iters" "starvation_interval_ms=$starvation_interval_ms" \
-      "early_token_bonus=$early_token_bonus" \
+      "early_token_bonus=$early_token_bonus" "async_scheduling=$async_scheduling" \
     --save-result --save-detailed \
     --result-dir "$OUT" --result-filename "$name.json" \
     2>&1 | tee "$OUT/$name.bench.log"
@@ -250,7 +257,10 @@ done
 runs=(); labels=(); sweep_cases=(); plot_flags=()
 if [[ -f "$BASELINE" ]]; then runs+=("$BASELINE"); labels+=(fcfs-reference); fi
 while IFS= read -r arm; do sweep_cases+=("$arm"); done < <(python scripts/lease_sweep.py)
-for name in fcfs-sync lease-mlp lease-mlp-aging lease-mlp-early lease-mlp-aging-early lease-100 lease-80 lease-50 "${sweep_cases[@]}"; do
+for name in fcfs-sync fcfs-async lease-mlp lease-mlp-async \
+    lease-mlp-aging lease-mlp-aging-async lease-mlp-early lease-mlp-early-async \
+    lease-mlp-aging-early lease-mlp-aging-early-async \
+    lease-100 lease-80 lease-50 "${sweep_cases[@]}"; do
   [[ "$OUT/$name.json" = "$BASELINE" ]] && continue
   [[ -f "$OUT/$name.json" ]] && runs+=("$OUT/$name.json") && labels+=("$name")
 done

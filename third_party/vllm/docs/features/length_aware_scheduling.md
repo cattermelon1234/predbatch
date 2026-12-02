@@ -57,7 +57,7 @@ layout is not a physical Vicuna memory model. Compare modes separately and vary
 ## Trained predictor
 
 The experimental `LengthAwareScheduler` prefers requests with shorter predicted
-remaining output, while granting each admitted request a lease of eight completed
+remaining output, while granting each admitted request a lease of eight scheduled
 decode iterations by default. Enable it explicitly with a trained predictor:
 
 ```bash
@@ -67,6 +67,14 @@ vllm serve lmsys/vicuna-13b-v1.5 \
   --additional-config '{"length_aware_scheduler":{"lease_iterations":8,"predictor_checkpoint":"/models/length_predictor.safetensors"}}'
 ```
 
+To overlap host scheduling with GPU execution, pass
+`--scheduler-cls vllm.v1.core.sched.length_aware_scheduler.AsyncLengthAwareScheduler`
+with `--async-scheduling` instead. The synchronous class rejects async
+scheduling. With async scheduling, a new prediction and the aging timer reset reach
+the scheduler one step after the step that produced them, and a request replaced at
+lease expiry may finish one decode step that was already in flight. That token is
+still delivered.
+
 Tensor parallelism is supported. V1 requires Llama-family text generation and
 does not support pipeline/context parallelism, speculative decoding, LoRA,
 multimodal or streaming-input requests, KV transfer/offload, priority scheduling,
@@ -75,8 +83,8 @@ is disabled.
 
 ## Leases and admission
 
-Prefill chunks, recomputation, and the first sampled token during prefill do not
-count toward the lease. At lease expiry, a request can be replaced by a waiting
+A decode step counts toward the lease when it is scheduled. Prefill chunks,
+recomputation, and the first sampled token during prefill do not count. At lease expiry, a request can be replaced by a waiting
 request with a strictly lower score; otherwise its lease renews. The default
 score is predicted remaining output. Memory pressure can preempt a request
 before its lease expires.

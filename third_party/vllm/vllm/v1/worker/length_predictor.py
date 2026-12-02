@@ -84,8 +84,7 @@ class LengthPredictorConfig:
             raise ValueError("prediction_log_file must be a local path")
         parallel = config.parallel_config
         if (
-            config.scheduler_config.async_scheduling
-            or config.scheduler_config.policy != "fcfs"
+            config.scheduler_config.policy != "fcfs"
             or config.scheduler_config.cache_aware_admission_window != 0
             or parallel.pipeline_parallel_size != 1
             or parallel.prefill_context_parallel_size != 1
