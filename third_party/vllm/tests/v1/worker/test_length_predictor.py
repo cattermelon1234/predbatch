@@ -122,3 +122,41 @@ def test_prompt_end_selection_preserves_request_identity_and_skips_recomputation
     assert req_ids == [batch.req_ids[1]]
     assert values is not None
     assert torch.equal(values, torch.tensor([12.0]))
+
+
+def _save_head(path, metadata):
+    predictor = LengthPredictor(4, 2)
+    save_file(
+        predictor.state_dict(),
+        path,
+        metadata={"hidden_size": "4", "mlp_hidden_size": "2"} | metadata,
+    )
+
+
+def test_contract_2_records_the_intermediate_layer(tmp_path):
+    """Contract 2 heads read the residual stream after `hidden_layer` blocks."""
+    path = str(tmp_path / "layer20.safetensors")
+    _save_head(path, {"contract_version": "2", "hidden_layer": "20"})
+    loaded = LengthPredictor.load(path, 4, torch.device("cpu"), num_layers=40)
+    assert loaded.hidden_layer == 20
+    final = str(tmp_path / "final.safetensors")
+    _save_head(final, {"contract_version": "1"})
+    assert LengthPredictor.load(final, 4, torch.device("cpu")).hidden_layer is None
+
+
+@pytest.mark.parametrize(
+    "metadata",
+    [
+        {"contract_version": "2"},
+        {"contract_version": "2", "hidden_layer": "middle"},
+        {"contract_version": "2", "hidden_layer": "0"},
+        {"contract_version": "2", "hidden_layer": "41"},
+        {"contract_version": "1", "hidden_layer": "20"},
+        {"contract_version": "3", "hidden_layer": "20"},
+    ],
+)
+def test_checkpoint_rejects_invalid_hidden_layers(tmp_path, metadata):
+    path = str(tmp_path / "bad-layer.safetensors")
+    _save_head(path, metadata)
+    with pytest.raises(ValueError):
+        LengthPredictor.load(path, 4, torch.device("cpu"), num_layers=40)
