@@ -55,6 +55,9 @@ bash scripts/run_lease_replay.sh
 The runner resolves workloads and output paths from this repository's root.
 Set `VLLM_FORK` to use a separate vLLM checkout during migration.
 
+See [INT4 grouped-decode experiments](docs/quantized-decode.md) for the nine-policy
+replay, timing profiles, and reproduction commands.
+
 ## Plot benchmark results
 
 Copy the updated standalone plot script to the node, then use the JSON saved by `--save-result --save-detailed`:

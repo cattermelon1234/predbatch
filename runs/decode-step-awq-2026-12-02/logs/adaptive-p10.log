@@ -1,0 +1,180 @@
+(MainProcess pid=47646) INFO 12-02 16:16:53 [model.py:789] Resolved architecture: LlamaForCausalLM
+(MainProcess pid=47646) INFO 12-02 16:16:53 [model.py:2405] Using max model len 4096
+(MainProcess pid=47646) INFO 12-02 16:16:56 [scheduler.py:394] Chunked prefill is enabled with max_num_batched_tokens=2048.
+(MainProcess pid=47646) INFO 12-02 16:16:57 [kernel.py:601] Final IR op priority after setting platform defaults: IrOpPriorityConfig(rms_norm=['native'], fused_add_rms_norm=['native'], gelu_and_mul_sparse=['triton', 'native'], rotary_embedding=['native'], rotary_embedding_query_only=['native'])
+[transformers] The following generation flags are not valid and may be ignored: ['temperature', 'top_p']. Set `TRANSFORMERS_VERBOSITY=info` for more details.
+(MainProcess pid=47646) INFO 12-02 16:17:01 [numa_utils.py:575] Automatic NUMA binding unavailable on this host; starting unbound. Enable debug logging for the skip reason.
+(EngineCore pid=47748) INFO 12-02 16:17:01 [core.py:160] Initializing a V1 LLM engine (v0.0.0+predbatch) with config: model='/lambda/nfs/ese6800dataset/hf-home/hub/models--TheBloke--vicuna-13B-v1.5-AWQ/snapshots/ba797e56e4d65473c7fb01cded6bdb79a85dfa68', speculative_config=None, tokenizer='/lambda/nfs/ese6800dataset/hf-home/hub/models--TheBloke--vicuna-13B-v1.5-AWQ/snapshots/ba797e56e4d65473c7fb01cded6bdb79a85dfa68', skip_tokenizer_init=False, tokenizer_mode=slow, revision=None, tokenizer_revision=None, trust_remote_code=False, dtype=torch.float16, max_seq_len=4096, download_dir=None, load_format=safetensors, tensor_parallel_size=1, pipeline_parallel_size=1, data_parallel_size=1, decode_context_parallel_size=1, dcp_comm_backend=ag_rs, disable_custom_all_reduce=False, quantization=auto_awq, quantization_config=None, enforce_eager=False, aux_output_config=AuxOutputConfig(enable_return_routed_experts=False, max_bytes=None), kv_cache_dtype=auto, device_config=cuda, structured_outputs_config=StructuredOutputsConfig(backend='auto', disable_any_whitespace=False, disable_additional_properties=False, reasoning_parser='', reasoning_parser_plugin='', enable_in_reasoning=False), observability_config=ObservabilityConfig(show_hidden_metrics_for_version=None, otlp_traces_endpoint=None, collect_detailed_traces=None, per_request_spec_decode_metrics='none', kv_cache_metrics=False, kv_cache_metrics_sample=0.01, custom_histogram_buckets=None, cudagraph_metrics=False, enable_layerwise_nvtx_tracing=False, enable_mfu_metrics=False, enable_mm_processor_stats=False, enable_logging_iteration_details=False, jit_monitor_mode='warn', jit_monitor_verbose=False), seed=0, served_model_name=/lambda/nfs/ese6800dataset/hf-home/hub/models--TheBloke--vicuna-13B-v1.5-AWQ/snapshots/ba797e56e4d65473c7fb01cded6bdb79a85dfa68, enable_prefix_caching=True, enable_chunked_prefill=True, pooler_config=None, compilation_config={'mode': <CompilationMode.VLLM_COMPILE: 3>, 'debug_dump_path': None, 'cache_dir': '', 'compile_cache_save_format': 'binary', 'backend': 'inductor', 'custom_ops': ['none'], 'ir_enable_torch_wrap': True, 'splitting_ops': ['vllm::unified_attention_with_output', 'vllm::unified_mla_attention_with_output', 'vllm::mamba_mixer2', 'vllm::short_conv', 'vllm::zaya_cca', 'vllm::qwen4_exp_ple_short_conv', 'vllm::qwen4_exp_qsa_with_output', 'vllm::qwen4_exp_qsa_prepare_with_output', 'vllm::linear_attention', 'vllm::qwen_gdn_attention_core', 'vllm::qwen_gdn_attention_core_fused_norm_packed', 'vllm::qwen_gdn_attention_core_fused_norm_rocm', 'vllm::gdn_attention_core_xpu', 'vllm::olmo_hybrid_gdn_full_forward', 'vllm::nemotron_shortcut_gdp', 'vllm::nemotron_shortcut_sdsa_indexer', 'vllm::sparse_attn_indexer', 'vllm::rocm_aiter_sparse_attn_indexer', 'vllm::deepseek_v4_attention', 'vllm::hpc_rope_norm_forward', 'vllm::step5_csa_attention', 'vllm::unified_kv_cache_update', 'vllm::unified_mla_kv_cache_update'], 'compile_mm_encoder': False, 'cudagraph_mm_encoder': False, 'encoder_cudagraph_token_budgets': [], 'encoder_cudagraph_max_token_budget': 5120, 'encoder_cudagraph_max_vision_items_per_batch': 0, 'encoder_cudagraph_max_frames_per_batch': None, 'cudagraph_decoder_replay': True, 'decoder_replay_cudagraph_capture_sizes': [], 'decoder_replay_trim_threshold': 768, 'compile_sizes': [], 'compile_ranges_endpoints': [2048], 'inductor_compile_config': {'enable_auto_functionalized_v2': False, 'combo_kernels': True, 'benchmark_combo_kernel': True}, 'inductor_passes': {}, 'cudagraph_mode': <CUDAGraphMode.FULL_AND_PIECEWISE: (2, 1)>, 'use_breakable_cudagraph': False, 'cudagraph_num_of_warmups': 1, 'cudagraph_capture_sizes': [1, 2, 4, 8, 16, 24, 32], 'prefill_cudagraph_capture_token_sizes': [1, 2, 4, 8, 16, 24, 32], 'max_prefill_cudagraph_capture_tokens': 32, 'decode_cudagraph_capture_request_sizes': [1, 2, 4, 8, 16], 'max_decode_cudagraph_capture_requests': 16, 'max_decode_cudagraph_capture_tokens': None, 'cudagraph_copy_inputs': False, 'cudagraph_specialize_lora': True, 'use_inductor_graph_partition': False, 'pass_config': {'fuse_norm_quant': False, 'fuse_act_quant': False, 'fuse_attn_quant': False, 'fuse_allreduce_rms': False, 'enable_qk_norm_rope_fusion': False, 'fuse_rope_kvcache_cat_mla': False, 'fuse_act_padding': False, 'fuse_qk_norm_rope_kvcache': False}, 'max_cudagraph_capture_size': 32, 'dynamic_shapes_config': {'type': <DynamicShapesType.BACKED: 'backed'>, 'evaluate_guards': False, 'assume_32_bit_indexing': False}, 'local_cache_dir': None, 'fast_moe_cold_start': False, 'static_all_moe_layers': []}, kernel_config=KernelConfig(ir_op_priority=IrOpPriorityConfig(rms_norm=['native'], fused_add_rms_norm=['native'], gelu_and_mul_sparse=['triton', 'native'], rotary_embedding=['native'], rotary_embedding_query_only=['native']), enable_flashinfer_autotune=True, enable_flashinfer_mm_encoder_autotune=False, enable_rocm_segmented_attn_autotune=False, enable_rocm_aiter_gemm_warmup=False, enable_cutedsl_warmup=True, enable_jit_warmup=True, monokernel=False, moe_backend='auto', step5_attention_backend='native', sparse_indexer_topk_backend='auto', flashinfer_sparse_mla_kernel='auto', linear_backend='auto', linear_backend_per_quant=None, rdna_hybrid_w4a16_prefill_dequant='disable', b12x_moe_uncompressed_scales=False)
+(EngineCore pid=47748) INFO 12-02 16:17:02 [parallel_state.py:1981] world_size=1 rank=0 local_rank=0 distributed_init_method=file:///tmp/vllm_dist_553f6c38ee0d4973a7835a0e1875b991 backend=nccl
+(EngineCore pid=47748) INFO 12-02 16:17:02 [parallel_state.py:2461] rank 0 in world size 1 is assigned as DP rank 0, PP rank 0, PCP rank 0, TP rank 0, ETP rank 0, EP rank N/A, EPLB rank N/A
+(EngineCore pid=47748) INFO 12-02 16:17:03 [cuda.py:240] NVIDIA Confidential Computing not detected via NVML
+(EngineCore pid=47748) INFO 12-02 16:17:03 [model_runner.py:451] Loading model from scratch...
+(EngineCore pid=47748) INFO 12-02 16:17:03 [base.py:183] Using Transformers modeling backend.
+(EngineCore pid=47748) INFO 12-02 16:17:06 [base.py:786] Fused: q_proj + k_proj + v_proj (self_attn: LlamaAttention) -> qkv_proj (QKVParallelLinear)
+(EngineCore pid=47748) INFO 12-02 16:17:06 [base.py:786] Found: self_attn (LlamaAttention) -> attention interface
+(EngineCore pid=47748) INFO 12-02 16:17:06 [base.py:786] Fused: gate_proj + up_proj (mlp: LlamaMLP) -> gate_up_proj (MergedColumnParallelLinear)
+(EngineCore pid=47748) INFO 12-02 16:17:06 [base.py:786] Fused: input_layernorm (LlamaRMSNorm) -> RMSNorm (CustomOp)
+(EngineCore pid=47748) INFO 12-02 16:17:06 [base.py:786] Fused: post_attention_layernorm (LlamaRMSNorm) -> RMSNorm (CustomOp)
+(EngineCore pid=47748) INFO 12-02 16:17:06 [base.py:786] Fused: norm (LlamaRMSNorm) -> RMSNorm (CustomOp)
+(EngineCore pid=47748) INFO 12-02 16:17:06 [flash_attn.py:1201] Using FlashAttention version 2
+(EngineCore pid=47748) INFO 12-02 16:17:06 [base_loader.py:149] Initializing model took 3.390116 seconds
+(EngineCore pid=47748) INFO 12-02 16:17:06 [weight_utils.py:1090] Filesystem type for checkpoints: VIRTIOFS. Checkpoint size: 6.75 GiB. Available RAM: 216.05 GiB.
+(EngineCore pid=47748) INFO 12-02 16:17:06 [weight_utils.py:1113] Auto-prefetch is disabled because the filesystem (VIRTIOFS) is not a recognized network FS (NFS/Lustre). If you want to force prefetching, start vLLM with --safetensors-load-strategy=prefetch.
+Loading safetensors checkpoint shards:   0% Completed | 0/1 [00:00<?, ?it/s]
+Loading safetensors checkpoint shards: 100% Completed | 1/1 [00:04<00:00,  4.86s/it]
+Loading safetensors checkpoint shards: 100% Completed | 1/1 [00:04<00:00,  4.86s/it]
+
+(EngineCore pid=47748) INFO 12-02 16:17:11 [default_loader.py:570] Loading weights took 5.26 seconds
+(EngineCore pid=47748) INFO 12-02 16:17:13 [utils.py:418] Backends selected for TransformersForCausalLM (/lambda/nfs/ese6800dataset/hf-home/hub/models--TheBloke--vicuna-13B-v1.5-AWQ/snapshots/ba797e56e4d65473c7fb01cded6bdb79a85dfa68):
+(EngineCore pid=47748) INFO 12-02 16:17:13 [utils.py:418]   layer     | count | backend                 | modules
+(EngineCore pid=47748) INFO 12-02 16:17:13 [utils.py:418]   attention |    40 | FLASH_ATTN              | model.layers.[0-39].self_attn.attn
+(EngineCore pid=47748) INFO 12-02 16:17:13 [utils.py:418]   linear    |     2 | unquantized [w=float16] | model.embed_tokens, lm_head
+(EngineCore pid=47748) INFO 12-02 16:17:13 [utils.py:418]   linear    |   160 | MarlinLinearKernel      | model.layers.[0-39].self_attn.{o_proj,qkv_proj}, model.layers.[0-39].mlp.{down_proj,gate_up_proj}
+(EngineCore pid=47748) INFO 12-02 16:17:13 [model_runner.py:493] Model loading took 6.83 GiB memory and 9.955209 seconds
+(EngineCore pid=47748) INFO 12-02 16:17:13 [topk_topp_sampler.py:119] Using FlashInfer for top-p & top-k sampling.
+(EngineCore pid=47748) INFO 12-02 16:17:13 [torch_utils.py:302] Reducing Torch threads from 30 to 1 for serving. Set OMP_NUM_THREADS in the external environment to override.
+(EngineCore pid=47748) INFO 12-02 16:17:13 [utils.py:428] Using LBNHC KV cache layout.
+(EngineCore pid=47748) INFO 12-02 16:17:13 [monitor.py:40] [backbone] Starting torch.compile
+(EngineCore pid=47748) INFO 12-02 16:17:31 [backends.py:1065] [backbone] Using cache directory: /home/ubuntu/.cache/vllm/torch_compile_cache/2664894bc0/rank_0_0/backbone for vLLM's torch.compile
+(EngineCore pid=47748) INFO 12-02 16:17:31 [backends.py:1122] [backbone] Dynamo bytecode transform time: 18.17 s
+(EngineCore pid=47748) INFO 12-02 16:17:32 [backends.py:378] [backbone] Compiling a graph for compile range (1, 2048) takes 0.58 s
+(EngineCore pid=47748) INFO 12-02 16:17:34 [monitor.py:62] [backbone] torch.compile and initial profiling/warmup run together took 20.60 s in total
+Capturing CUDA graphs (PIECEWISE): 100%|██████████| 7/7 [00:00<00:00,  8.89it/s]
+Capturing CUDA graphs (FULL): 100%|██████████| 2/2 [00:00<00:00, 17.60it/s]
+(EngineCore pid=47748) INFO 12-02 16:17:36 [model_runner.py:1279] Graph capturing finished in 2 secs, took 0.06 GiB
+(EngineCore pid=47748) INFO 12-02 16:17:37 [gpu_worker.py:863] Available KV cache memory: 28.36 GiB
+(EngineCore pid=47748) INFO 12-02 16:17:37 [gpu_worker.py:877] CUDA graph memory profiling is enabled (default since v0.21.0). The current --gpu-memory-utilization=0.9000 is equivalent to --gpu-memory-utilization=0.8978 without CUDA graph memory profiling. To maintain the same effective KV cache size as before, increase --gpu-memory-utilization to 0.9022. To disable, set VLLM_MEMORY_PROFILER_ESTIMATE_CUDAGRAPHS=0.
+(EngineCore pid=47748) INFO 12-02 16:17:37 [kv_cache_planning.py:1402] Overriding num_gpu_blocks=580 with num_gpu_blocks_override=256
+(EngineCore pid=47748) INFO 12-02 16:17:37 [kv_cache_utils.py:1218] GPU KV cache size: 16,384 tokens, Maximum concurrency for 4,096 tokens per request: 4.00x
+(EngineCore pid=47748) INFO 12-02 16:17:37 [kernel_warmup.py:298] JIT kernel warmup starting.
+(EngineCore pid=47748) INFO 12-02 16:17:37 [kernel_warmup.py:308] JIT kernel warmup finished in 0.00s.
+Capturing CUDA graphs (PIECEWISE): 100%|██████████| 7/7 [00:00<00:00,  8.82it/s]
+Capturing CUDA graphs (FULL): 100%|██████████| 5/5 [00:00<00:00, 17.52it/s]
+(EngineCore pid=47748) INFO 12-02 16:17:40 [model_runner.py:1279] Graph capturing finished in 2 secs, took 0.03 GiB
+(EngineCore pid=47748) INFO 12-02 16:17:40 [gpu_worker.py:1171] CUDA graph pool memory: 0.03 GiB (actual), 0.09 GiB (estimated), difference: 0.06 GiB (246.2%).
+(EngineCore pid=47748) INFO 12-02 16:17:40 [gpu_worker.py:1234] Free memory on device (38.97/39.49 GiB) on startup. Desired GPU memory utilization is (0.9, 35.54 GiB). Actual usage is 6.88 GiB for consumed memory (weights + non-torch), 0.3 GiB for peak activation, and 0.03 GiB for CUDAGraph memory. Replace gpu_memory_utilization config with `--kv-cache-memory=30265427149` (28.19 GiB) to fit into requested memory, or `--kv-cache-memory=33943123968` (31.61 GiB) to fully utilize gpu memory. Current kv cache memory in use is 28.36 GiB.
+(EngineCore pid=47748) INFO 12-02 16:17:42 [jit_monitor.py:87] Kernel JIT monitor activated; monitored JIT compilations during inference will use mode=warn.
+(EngineCore pid=47748) INFO 12-02 16:17:43 [core.py:469] init engine (profile, create kv cache, warmup model) took 29.84 s (compilation: 20.60 s)
+(EngineCore pid=47748) INFO 12-02 16:17:43 [kernel.py:601] Final IR op priority after setting platform defaults: IrOpPriorityConfig(rms_norm=['native'], fused_add_rms_norm=['native'], gelu_and_mul_sparse=['triton', 'native'], rotary_embedding=['native'], rotary_embedding_query_only=['native'])
+(MainProcess pid=47646) WARNING 12-02 16:17:43 [input_processor.py:432] Passing raw prompts to InputProcessor is deprecated and will be removed in the future. You should instead pass the outputs of Renderer.render_cmpl() or Renderer.render_chat().
+(EngineCore pid=47748) INFO 12-02 16:17:43 [core.py:844] Grouped GPU decode completed 1 step(s) with cap 1
+(EngineCore pid=47748) INFO 12-02 16:17:44 [core.py:844] Grouped GPU decode completed 159 step(s) with cap 159
+(EngineCore pid=47748) INFO 12-02 16:17:45 [core.py:844] Grouped GPU decode completed 16 step(s) with cap 16
+(EngineCore pid=47748) WARNING 12-02 16:17:45 [jit_monitor.py:143] Triton kernel JIT compilation during inference: _post_update_kernel. This causes a latency spike; consider extending warmup to cover this shape/config.
+(EngineCore pid=47748) INFO 12-02 16:17:45 [core.py:844] Grouped GPU decode completed 57 step(s) with cap 57
+(EngineCore pid=47748) INFO 12-02 16:17:45 [core.py:844] Grouped GPU decode completed 58 step(s) with cap 58
+(EngineCore pid=47748) INFO 12-02 16:17:46 [core.py:844] Grouped GPU decode completed 46 step(s) with cap 46
+(EngineCore pid=47748) INFO 12-02 16:17:46 [core.py:844] Grouped GPU decode completed 17 step(s) with cap 17
+(EngineCore pid=47748) INFO 12-02 16:17:46 [core.py:844] Grouped GPU decode completed 8 step(s) with cap 8
+(EngineCore pid=47748) INFO 12-02 16:17:49 [core.py:844] Grouped GPU decode completed 2 step(s) with cap 2
+(EngineCore pid=47748) INFO 12-02 16:17:49 [block_pool.py:911] Successfully reset prefix cache
+(EngineCore pid=47748) INFO 12-02 16:17:50 [core.py:844] Grouped GPU decode completed 108 step(s) with cap 108
+(EngineCore pid=47748) INFO 12-02 16:17:51 [core.py:844] Grouped GPU decode completed 66 step(s) with cap 66
+(EngineCore pid=47748) INFO 12-02 16:17:51 [core.py:844] Grouped GPU decode completed 11 step(s) with cap 11
+(EngineCore pid=47748) INFO 12-02 16:17:52 [core.py:844] Grouped GPU decode completed 153 step(s) with cap 153
+(EngineCore pid=47748) INFO 12-02 16:17:53 [core.py:844] Grouped GPU decode completed 69 step(s) with cap 69
+(EngineCore pid=47748) INFO 12-02 16:17:53 [core.py:844] Grouped GPU decode completed 30 step(s) with cap 30
+(EngineCore pid=47748) INFO 12-02 16:17:54 [core.py:844] Grouped GPU decode completed 19 step(s) with cap 19
+(EngineCore pid=47748) INFO 12-02 16:17:54 [core.py:844] Grouped GPU decode completed 27 step(s) with cap 27
+(EngineCore pid=47748) INFO 12-02 16:17:55 [core.py:844] Grouped GPU decode completed 34 step(s) with cap 34
+(EngineCore pid=47748) INFO 12-02 16:17:55 [core.py:844] Grouped GPU decode completed 37 step(s) with cap 37
+(EngineCore pid=47748) INFO 12-02 16:17:56 [core.py:844] Grouped GPU decode completed 25 step(s) with cap 25
+(EngineCore pid=47748) INFO 12-02 16:17:56 [core.py:844] Grouped GPU decode completed 10 step(s) with cap 10
+(EngineCore pid=47748) INFO 12-02 16:17:57 [core.py:844] Grouped GPU decode completed 44 step(s) with cap 44
+(EngineCore pid=47748) INFO 12-02 16:17:57 [core.py:844] Grouped GPU decode completed 12 step(s) with cap 12
+(EngineCore pid=47748) INFO 12-02 16:17:57 [core.py:844] Grouped GPU decode completed 13 step(s) with cap 13
+(EngineCore pid=47748) INFO 12-02 16:17:58 [core.py:844] Grouped GPU decode completed 76 step(s) with cap 76
+(EngineCore pid=47748) INFO 12-02 16:17:59 [core.py:844] Grouped GPU decode completed 60 step(s) with cap 60
+(EngineCore pid=47748) INFO 12-02 16:17:59 [core.py:844] Grouped GPU decode completed 3 step(s) with cap 3
+(EngineCore pid=47748) INFO 12-02 16:18:01 [core.py:844] Grouped GPU decode completed 72 step(s) with cap 72
+(EngineCore pid=47748) INFO 12-02 16:18:01 [core.py:844] Grouped GPU decode completed 40 step(s) with cap 40
+(EngineCore pid=47748) INFO 12-02 16:18:02 [core.py:844] Grouped GPU decode completed 43 step(s) with cap 43
+(EngineCore pid=47748) INFO 12-02 16:18:02 [core.py:844] Grouped GPU decode completed 24 step(s) with cap 24
+(EngineCore pid=47748) INFO 12-02 16:18:03 [core.py:844] Grouped GPU decode completed 39 step(s) with cap 39
+(EngineCore pid=47748) INFO 12-02 16:18:03 [core.py:844] Grouped GPU decode completed 6 step(s) with cap 6
+(EngineCore pid=47748) INFO 12-02 16:18:04 [core.py:844] Grouped GPU decode completed 74 step(s) with cap 74
+(EngineCore pid=47748) INFO 12-02 16:18:04 [core.py:844] Grouped GPU decode completed 5 step(s) with cap 5
+(EngineCore pid=47748) INFO 12-02 16:18:05 [core.py:844] Grouped GPU decode completed 22 step(s) with cap 22
+(EngineCore pid=47748) INFO 12-02 16:18:05 [core.py:844] Grouped GPU decode completed 67 step(s) with cap 67
+(EngineCore pid=47748) INFO 12-02 16:18:06 [core.py:844] Grouped GPU decode completed 55 step(s) with cap 55
+(EngineCore pid=47748) INFO 12-02 16:18:08 [core.py:844] Grouped GPU decode completed 111 step(s) with cap 111
+(EngineCore pid=47748) INFO 12-02 16:18:12 [core.py:844] Grouped GPU decode completed 29 step(s) with cap 29
+(EngineCore pid=47748) INFO 12-02 16:18:13 [core.py:844] Grouped GPU decode completed 14 step(s) with cap 14
+(EngineCore pid=47748) INFO 12-02 16:18:13 [core.py:844] Grouped GPU decode completed 31 step(s) with cap 31
+(EngineCore pid=47748) INFO 12-02 16:18:14 [core.py:844] Grouped GPU decode completed 4 step(s) with cap 4
+(EngineCore pid=47748) INFO 12-02 16:18:15 [core.py:844] Grouped GPU decode completed 18 step(s) with cap 18
+(EngineCore pid=47748) INFO 12-02 16:18:15 [core.py:844] Grouped GPU decode completed 36 step(s) with cap 36
+(EngineCore pid=47748) INFO 12-02 16:18:16 [core.py:844] Grouped GPU decode completed 20 step(s) with cap 20
+(EngineCore pid=47748) INFO 12-02 16:18:17 [core.py:844] Grouped GPU decode completed 48 step(s) with cap 48
+(EngineCore pid=47748) INFO 12-02 16:18:18 [core.py:844] Grouped GPU decode completed 91 step(s) with cap 91
+(EngineCore pid=47748) INFO 12-02 16:18:19 [core.py:844] Grouped GPU decode completed 78 step(s) with cap 78
+(EngineCore pid=47748) INFO 12-02 16:18:21 [core.py:844] Grouped GPU decode completed 54 step(s) with cap 54
+(EngineCore pid=47748) INFO 12-02 16:18:22 [core.py:844] Grouped GPU decode completed 94 step(s) with cap 94
+(EngineCore pid=47748) INFO 12-02 16:18:22 [core.py:844] Grouped GPU decode completed 23 step(s) with cap 23
+(EngineCore pid=47748) INFO 12-02 16:18:24 [core.py:844] Grouped GPU decode completed 143 step(s) with cap 143
+(EngineCore pid=47748) INFO 12-02 16:18:25 [core.py:844] Grouped GPU decode completed 118 step(s) with cap 118
+(EngineCore pid=47748) INFO 12-02 16:18:27 [core.py:844] Grouped GPU decode completed 51 step(s) with cap 51
+(EngineCore pid=47748) INFO 12-02 16:18:28 [core.py:844] Grouped GPU decode completed 61 step(s) with cap 61
+(EngineCore pid=47748) INFO 12-02 16:18:29 [core.py:844] Grouped GPU decode completed 45 step(s) with cap 45
+(EngineCore pid=47748) INFO 12-02 16:18:29 [core.py:844] Grouped GPU decode completed 56 step(s) with cap 56
+(EngineCore pid=47748) INFO 12-02 16:18:31 [core.py:844] Grouped GPU decode completed 176 step(s) with cap 176
+(EngineCore pid=47748) INFO 12-02 16:18:32 [core.py:844] Grouped GPU decode completed 156 step(s) with cap 156
+(EngineCore pid=47748) INFO 12-02 16:18:33 [core.py:844] Grouped GPU decode completed 7 step(s) with cap 7
+(EngineCore pid=47748) INFO 12-02 16:18:33 [core.py:844] Grouped GPU decode completed 15 step(s) with cap 15
+(EngineCore pid=47748) INFO 12-02 16:18:35 [core.py:844] Grouped GPU decode completed 82 step(s) with cap 82
+(EngineCore pid=47748) INFO 12-02 16:18:35 [core.py:844] Grouped GPU decode completed 28 step(s) with cap 28
+(EngineCore pid=47748) INFO 12-02 16:18:37 [core.py:844] Grouped GPU decode completed 53 step(s) with cap 53
+(EngineCore pid=47748) INFO 12-02 16:18:38 [core.py:844] Grouped GPU decode completed 223 step(s) with cap 223
+(EngineCore pid=47748) INFO 12-02 16:18:39 [core.py:844] Grouped GPU decode completed 35 step(s) with cap 35
+(EngineCore pid=47748) INFO 12-02 16:18:40 [core.py:844] Grouped GPU decode completed 50 step(s) with cap 50
+(EngineCore pid=47748) INFO 12-02 16:18:43 [core.py:844] Grouped GPU decode completed 135 step(s) with cap 135
+(EngineCore pid=47748) INFO 12-02 16:18:44 [core.py:844] Grouped GPU decode completed 41 step(s) with cap 41
+(EngineCore pid=47748) INFO 12-02 16:18:46 [core.py:844] Grouped GPU decode completed 96 step(s) with cap 96
+(EngineCore pid=47748) INFO 12-02 16:18:49 [core.py:844] Grouped GPU decode completed 62 step(s) with cap 62
+(EngineCore pid=47748) INFO 12-02 16:18:49 [core.py:844] Grouped GPU decode completed 26 step(s) with cap 26
+(EngineCore pid=47748) INFO 12-02 16:18:53 [core.py:844] Grouped GPU decode completed 97 step(s) with cap 97
+(EngineCore pid=47748) INFO 12-02 16:18:54 [core.py:844] Grouped GPU decode completed 49 step(s) with cap 49
+(EngineCore pid=47748) INFO 12-02 16:18:57 [core.py:844] Grouped GPU decode completed 38 step(s) with cap 38
+(EngineCore pid=47748) INFO 12-02 16:19:02 [core.py:844] Grouped GPU decode completed 47 step(s) with cap 47
+(EngineCore pid=47748) INFO 12-02 16:19:06 [core.py:844] Grouped GPU decode completed 164 step(s) with cap 164
+(EngineCore pid=47748) INFO 12-02 16:19:08 [core.py:844] Grouped GPU decode completed 178 step(s) with cap 178
+(EngineCore pid=47748) INFO 12-02 16:19:10 [core.py:844] Grouped GPU decode completed 65 step(s) with cap 65
+(EngineCore pid=47748) INFO 12-02 16:19:12 [core.py:844] Grouped GPU decode completed 32 step(s) with cap 32
+(EngineCore pid=47748) INFO 12-02 16:19:14 [core.py:844] Grouped GPU decode completed 42 step(s) with cap 42
+(EngineCore pid=47748) INFO 12-02 16:19:22 [core.py:844] Grouped GPU decode completed 9 step(s) with cap 9
+(EngineCore pid=47748) INFO 12-02 16:19:25 [core.py:844] Grouped GPU decode completed 71 step(s) with cap 71
+(EngineCore pid=47748) INFO 12-02 16:19:27 [core.py:844] Grouped GPU decode completed 64 step(s) with cap 64
+(EngineCore pid=47748) INFO 12-02 16:19:31 [core.py:844] Grouped GPU decode completed 166 step(s) with cap 166
+(MainProcess pid=47646) INFO 12-02 16:19:44 [core_client.py:832] [shutdown] MPClient: start timeout=10s
+(MainProcess pid=47646) INFO 12-02 16:19:44 [core_client.py:834] [shutdown] MPClient: stopping engine manager
+(MainProcess pid=47646) INFO 12-02 16:19:44 [utils.py:725] [shutdown] Process manager: send sigterm to process EngineCore
+(EngineCore pid=47748) INFO 12-02 16:19:44 [core.py:1867] [shutdown] EngineCore: trigger received signal=SIGTERM
+(EngineCore pid=47748) INFO 12-02 16:19:44 [core.py:2080] [shutdown] EngineCore: start mode=abort timeout=0s
+(EngineCore pid=47748) INFO 12-02 16:19:44 [core.py:2111] [shutdown] EngineCore: request processing complete; starting resource teardown
+(EngineCore pid=47748) INFO 12-02 16:19:44 [core.py:1915] [shutdown] EngineCore: exiting busy loop
+(EngineCore pid=47748) INFO 12-02 16:19:44 [core.py:1021] Grouped GPU decode step counts: {1: 111, 2: 7, 3: 5, 4: 2, 5: 7, 6: 7, 7: 3, 8: 205, 9: 1, 10: 8, 11: 8, 12: 3, 13: 7, 14: 6, 15: 5, 16: 7, 17: 8, 18: 4, 19: 4, 20: 5, 22: 1, 23: 3, 24: 2, 25: 3, 26: 4, 27: 7, 28: 2, 29: 2, 30: 4, 31: 4, 32: 1, 34: 2, 35: 3, 36: 3, 37: 1, 38: 1, 39: 1, 40: 3, 41: 3, 42: 1, 43: 2, 44: 4, 45: 3, 46: 3, 47: 2, 48: 3, 49: 1, 50: 1, 51: 1, 53: 2, 54: 1, 55: 1, 56: 1, 57: 1, 58: 1, 60: 1, 61: 2, 62: 2, 64: 1, 65: 1, 66: 1, 67: 2, 69: 5, 71: 2, 72: 4, 74: 1, 76: 1, 78: 3, 82: 1, 91: 1, 94: 1, 96: 1, 97: 3, 108: 1, 111: 1, 118: 2, 135: 1, 143: 1, 153: 1, 156: 1, 159: 2, 164: 1, 166: 1, 176: 1, 178: 1, 223: 1}
+(EngineCore pid=47748) INFO 12-02 16:19:44 [core.py:1024] Decode experiment MLP predictions: 204
+(EngineCore pid=47748) INFO 12-02 16:19:44 [core.py:1028] Decode experiment policy preemptions: 0, KV boundary returns: 0
+(MainProcess pid=47646) INFO 12-02 16:19:46 [core_client.py:836] [shutdown] MPClient: engine manager stopped
+(MainProcess pid=47646) INFO 12-02 16:19:46 [core_client.py:837] [shutdown] MPClient: cleaning up background resources
+(MainProcess pid=47646) INFO 12-02 16:19:46 [core_client.py:839] [shutdown] MPClient: complete
+{
+  "arm": "adaptive-p10",
+  "offered_requests_per_s": 2.0,
+  "seed": 42,
+  "trace_sha256": "5614f8aec1168cf7903701fce9387feba9b6d311f39ecc90085447b4b249fae1",
+  "completed": 200,
+  "duration_s": 115.00979169699713,
+  "output_tokens": 54443,
+  "output_tokens_per_s": 473.3770855218538,
+  "requests_per_s": 1.738982368796186,
+  "model_revision": "ba797e56e4d65473c7fb01cded6bdb79a85dfa68",
+  "quantization": "awq_marlin",
+  "kv_blocks_requested": 256,
+  "mean_ttft_ms": 483.56142328000715,
+  "p95_ttft_ms": 1386.3160213957578,
+  "mean_tpot_ms": 13.468543166248407,
+  "p95_tpot_ms": 19.60957993882606,
+  "mean_e2e_ms": 4036.7976750148955,
+  "p95_e2e_ms": 10277.642396800355
+}
