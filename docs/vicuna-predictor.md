@@ -75,6 +75,9 @@ python -m scripts.build_vicuna_dataset extract --layer 20 --batch-size 4 \
 python -m scripts.train_vicuna_full --data data/vicuna-layer20 --output runs/vicuna-heads-layer20
 ```
 
+The trainer defaults match the bundled head (width 128, at most 12 epochs, patience 3). Use
+`--width`, `--epochs`, and `--patience` to train longer or wider; `summary.json` records them.
+
 To score the existing final-layer head on the same rows, extract its features for the
 validation split only. Training conversations are skipped without a forward pass:
 
