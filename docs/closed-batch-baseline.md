@@ -19,7 +19,7 @@ Environment problems found along the way are in
 ## Run it
 
 ```bash
-source .venv-vllm312/bin/activate
+source .venv/bin/activate   # built by scripts/setup_node.sh
 python serving_tests/closed_batch.py                 # N=16, cap 512, async
 python serving_tests/closed_batch.py --sync          # --no-async-scheduling
 python serving_tests/closed_batch.py --n 8 --cap 1024
@@ -46,7 +46,7 @@ commit as `third_party/vllm`.
 as `lease-mlp` in `run_lease_replay.sh`. It is sync-only, so it needs `--sync`:
 
 ```bash
-source .venv-vllm312/bin/activate
+source .venv/bin/activate   # built by scripts/setup_node.sh
 python serving_tests/closed_batch.py --sched lease-mlp --sync
 ```
 
@@ -76,7 +76,7 @@ The script:
 | File | What it does |
 |---|---|
 | `serving_tests/closed_batch.py` | Runs one configuration end to end |
-| `serving_tests/common.py` | Server, client, latency-summary and provenance helpers shared with [`poisson.py`](poisson-load.md) |
+| `serving_tests/common.py` | Server, client, scheduler-option and summary helpers shared by every evaluation ([serving-tests.md](serving-tests.md)) |
 | `third_party/vllm/vllm/v1/engine/step_timing.py` | Per-step timer |
 | `third_party/vllm/vllm/v1/engine/core.py` | Turns the timer on and closes it at shutdown |
 | `serving_tests/summarize_step_timing.py` | Summarizes the timer output |

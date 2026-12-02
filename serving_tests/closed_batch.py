@@ -66,7 +66,7 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     # The current docs use data/vicuna13b-test-any-turn.jsonl; pass --dataset to use it.
     parser.add_argument("--dataset", type=Path, default=Path("data/vicuna13b-test.jsonl"))
     parser.add_argument("--out", type=Path, default=Path("runs/closed-batch"))
-    common.add_server_args(parser)
+    common.add_server_args(parser, oracle=False)  # natural EOS: no lengths to look up
     args = parser.parse_args(argv)
     common.check_server_args(parser, args)
     return args

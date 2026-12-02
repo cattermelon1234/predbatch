@@ -1,11 +1,19 @@
-"""Server, client and provenance helpers shared by the serving tests.
+"""Shared machinery for the serving evaluations in this folder.
 
-Each test starts a fresh `vllm serve` with the runs/vicuna-baseline flags
-(docs/vicuna-vllm.md), drives it with `vllm bench serve`, and records which
-vLLM, GPU and packages produced the result. The engine step timer
-(third_party/vllm/vllm/v1/engine/step_timing.py) writes <name>.steps.jsonl.
+Each evaluation file (closed_batch.py, prompt_lengths.py, output_lengths.py,
+starvation.py, queue_overhead.py) only defines its workload, its sweep and
+what it reports. This module does the rest:
 
-This module uses only the standard library; vLLM runs in subprocesses.
+- scheduler options shared by every evaluation (FCFS, lease + MLP, lease +
+  oracle), and the server and client commands
+- selecting real dataset prompts and building per-request output lengths
+- running one configuration: fresh `vllm serve`, `vllm bench serve`,
+  preemption count, provenance files, engine step timings
+- a Poisson rate sweep, and per-class latency summaries and tables
+
+Server flags match runs/vicuna-baseline (docs/vicuna-vllm.md). This module
+uses only the standard library; vLLM runs in subprocesses. See
+docs/serving-tests.md.
 """
 
 import argparse
@@ -15,6 +23,7 @@ import functools
 import json
 import math
 import os
+import random
 import shutil
 import statistics
 import subprocess
@@ -22,53 +31,103 @@ import sys
 import tempfile
 import time
 import urllib.request
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from pathlib import Path
 
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
 HERE = Path(__file__).resolve().parent
 LEASE_SCHEDULER = "vllm.v1.core.sched.length_aware_scheduler.LengthAwareScheduler"
 MAX_MODEL_LEN = 4096
+DEFAULT_DATASET = Path("data/vicuna13b-test.jsonl")
+DEFAULT_LEASE_ITERS = 8
 
 
-def add_server_args(parser: argparse.ArgumentParser) -> None:
+# ------------------------------------------------------------------ options
+
+
+def add_server_args(parser: argparse.ArgumentParser, oracle: bool = True) -> None:
+    """Scheduler and server options. `oracle` is False for evaluations whose
+    output lengths are not known in advance (natural EOS)."""
+    choices = ["fcfs", "lease-mlp"] + (["lease-oracle"] if oracle else [])
+    parser.add_argument(
+        "--sched",
+        choices=choices,
+        default="fcfs",
+        help="fcfs: vLLM's default scheduler. lease-mlp / lease-oracle: the fork's "
+        "LengthAwareScheduler with the trained MLP or with oracle lengths (need --sync)",
+    )
     parser.add_argument(
         "--sync", action="store_true", help="--no-async-scheduling (default: async)"
     )
     parser.add_argument(
-        "--sched",
-        choices=["fcfs", "lease-mlp"],
-        default="fcfs",
-        help="lease-mlp: the fork's LengthAwareScheduler with the MLP predictor (needs --sync)",
+        "--lease-iters",
+        type=int,
+        default=DEFAULT_LEASE_ITERS,
+        help="decode steps an admitted request is protected from preemption",
     )
-    parser.add_argument("--lease-iters", type=int, default=8, help="lease length for lease-mlp")
     parser.add_argument(
         "--predictor",
         type=Path,
         default=Path("models/vicuna-length-predictor/mlp128.safetensors"),
         help="MLP checkpoint for lease-mlp",
     )
+    if oracle:
+        parser.add_argument(
+            "--oracle-accuracy",
+            type=float,
+            default=1.0,
+            help="lease-oracle: chance a prediction is exact; otherwise half or double",
+        )
+        parser.add_argument("--oracle-seed", type=int, default=6800)
+        parser.add_argument(
+            "--oracle-timing",
+            choices=["prefill", "arrival"],
+            default="prefill",
+            help="when the oracle prediction becomes available (prefill matches the MLP)",
+        )
+    parser.add_argument(
+        "--tokenizer-mode",
+        choices=["auto", "slow"],
+        help="default: slow for lease-oracle (its lookup uses the exporter's token IDs), "
+        "else auto. Stock vLLM has no slow mode.",
+    )
     parser.add_argument(
         "--model-dir", type=Path, help="default: runs/vicuna-baseline/model-path.txt"
     )
     parser.add_argument("--port", type=int, default=8000)
-    parser.add_argument("--tag", default="", help="suffix for output names")
+    parser.add_argument("--tag", default="", help="suffix for output names, e.g. stock034")
     parser.add_argument(
         "--step-timing-hook",
         action="store_true",
-        help="attach the step timer to an unmodified vLLM",
+        help="attach the step timer to an unmodified (stock) vLLM",
     )
 
 
 def check_server_args(parser: argparse.ArgumentParser, args: argparse.Namespace) -> None:
-    if args.sched == "lease-mlp" and not args.sync:
-        parser.error("--sched lease-mlp needs --sync (the lease scheduler is sync-only)")
+    if args.sched != "fcfs" and not args.sync:
+        parser.error(f"--sched {args.sched} needs --sync (the lease scheduler is sync-only)")
+    if args.lease_iters <= 0:
+        parser.error("--lease-iters must be positive")
+    if args.sched == "lease-oracle":
+        if not 0 <= args.oracle_accuracy <= 1:
+            parser.error("--oracle-accuracy must be between 0 and 1")
+        if args.tokenizer_mode == "auto":
+            parser.error("lease-oracle needs --tokenizer-mode slow to match its lookup keys")
+    if args.tokenizer_mode is None:
+        args.tokenizer_mode = "slow" if args.sched == "lease-oracle" else "auto"
 
 
 def mode_label(args: argparse.Namespace) -> str:
-    """'async' or 'sync', plus '-lease-mlp' for the lease scheduler."""
-    mode = "sync" if args.sync else "async"
-    return mode if args.sched == "fcfs" else f"{mode}-{args.sched}"
+    """Scheduling mode and policy for run names, e.g. 'sync',
+    'sync-lease-mlp', 'sync-lease-oracle80', 'sync-lease-oracle100-k32'."""
+    label = "sync" if args.sync else "async"
+    if args.sched == "lease-mlp":
+        label += "-lease-mlp"
+    elif args.sched == "lease-oracle":
+        label += f"-lease-oracle{round(args.oracle_accuracy * 100)}"
+    if args.sched != "fcfs" and args.lease_iters != DEFAULT_LEASE_ITERS:
+        label += f"-k{args.lease_iters}"
+    return label
 
 
 def tag_suffix(args: argparse.Namespace) -> str:
@@ -82,7 +141,85 @@ def resolve_model_dir(args: argparse.Namespace) -> Path:
     return Path(Path("runs/vicuna-baseline/model-path.txt").read_text().strip())
 
 
-def server_command(args: argparse.Namespace, model_dir: Path, max_num_seqs: int) -> list[str]:
+# ---------------------------------------------------------------- workloads
+
+
+def load_dataset(path: Path) -> list[dict]:
+    if not path.is_file():
+        raise SystemExit(f"Missing dataset {path} (docs/vicuna-vllm.md, or pass --dataset)")
+    return [json.loads(line) for line in path.open() if line.strip()]
+
+
+def take(pool: list[dict], n: int, rng: random.Random, label: str) -> list[dict]:
+    """n distinct prompts from pool. Prompts are never reused: a repeat would
+    hit the prefix cache and skip its prefill."""
+    lengths = sorted(r["input_tokens"] for r in pool)
+    span = f", {lengths[0]}-{lengths[-1]} prompt tokens" if lengths else ""
+    print(f"{label}: need {n}, dataset has {len(pool)}{span}")
+    if len(pool) < n:
+        raise SystemExit(
+            f"not enough {label} prompts without reuse; lower --num-prompts, widen the "
+            "prompt band, or use a dataset with more of them (e.g. the any-turn export)"
+        )
+    return rng.sample(pool, n)
+
+
+def output_mix(
+    rows: list[dict],
+    n: int,
+    short_out: int,
+    long_out: int,
+    long_frac: float,
+    max_input: int,
+    seed: int,
+) -> list[dict]:
+    """n prompts of at most max_input tokens, each assigned a forced output
+    length: round(n * long_frac) get long_out, the rest short_out. Prompt and
+    length assignment are seeded and independent of each other."""
+    rng = random.Random(seed)
+    pool = [r for r in rows if r["input_tokens"] <= max_input]
+    pool = [r for r in pool if r["input_tokens"] + long_out <= MAX_MODEL_LEN]
+    chosen = take(pool, n, rng, f"prompts <= {max_input} tokens")
+    n_long = round(n * long_frac)
+    classes = ["long"] * n_long + ["short"] * (n - n_long)
+    rng.shuffle(classes)
+    return [
+        dict(row, **{"class": cls, "output_tokens": long_out if cls == "long" else short_out})
+        for row, cls in zip(chosen, classes, strict=True)
+    ]
+
+
+def write_jsonl(path: Path, rows: list[dict]) -> Path:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text("".join(json.dumps(r) + "\n" for r in rows))
+    return path
+
+
+def write_oracle_lookup(path: Path, rows: list[dict]) -> Path:
+    """Map each prompt's token hash to its forced output length, in the
+    format of vllm/length_aware/oracle.py. The hash is the exporter's
+    `prompt_token_sha256` (slow tokenizer, with BOS), so the server must run
+    with --tokenizer-mode slow."""
+    missing = [r.get("prompt_id", "?") for r in rows if "prompt_token_sha256" not in r]
+    if missing:
+        raise SystemExit("lease-oracle needs prompt_token_sha256 in the dataset rows")
+    lengths = {r["prompt_token_sha256"]: r["output_tokens"] for r in rows}
+    if len(lengths) != len(rows):
+        raise SystemExit("lease-oracle needs distinct prompts")
+    document = {"schema": "length-aware-oracle-replay-v1", "lengths": lengths}
+    path.write_text(json.dumps(document) + "\n")
+    return path
+
+
+# ------------------------------------------------------------------ commands
+
+
+def server_command(
+    args: argparse.Namespace,
+    model_dir: Path,
+    max_num_seqs: int,
+    oracle_file: Path | None = None,
+) -> list[str]:
     cmd = [
         "vllm", "serve", str(model_dir),
         "--served-model-name", "vicuna-13b",
@@ -98,17 +235,26 @@ def server_command(args: argparse.Namespace, model_dir: Path, max_num_seqs: int)
         "--scheduling-policy", "fcfs",
         "--generation-config", "vllm",
     ]  # fmt: skip
+    if args.tokenizer_mode != "auto":
+        cmd += ["--tokenizer-mode", args.tokenizer_mode]
     if args.sync:
         cmd.append("--no-async-scheduling")
+    if args.sched == "fcfs":
+        return cmd
+    config: dict = {"lease_iterations": args.lease_iters}
     if args.sched == "lease-mlp":
-        config = {
-            "length_aware_scheduler": {
-                "lease_iterations": args.lease_iters,
-                "predictor_checkpoint": str(args.predictor.resolve()),
-            }
+        config["predictor_checkpoint"] = str(args.predictor.resolve())
+    else:
+        if oracle_file is None:
+            raise ValueError("lease-oracle needs an oracle lookup file")
+        config |= {
+            "oracle_accuracy": args.oracle_accuracy,
+            "oracle_seed": args.oracle_seed,
+            "oracle_timing": args.oracle_timing,
+            "oracle_length_file": str(oracle_file.resolve()),
         }
-        cmd += ["--scheduler-cls", LEASE_SCHEDULER, "--additional-config", json.dumps(config)]
-    return cmd
+    additional = json.dumps({"length_aware_scheduler": config})
+    return cmd + ["--scheduler-cls", LEASE_SCHEDULER, "--additional-config", additional]
 
 
 def bench_command(
@@ -121,7 +267,7 @@ def bench_command(
 ) -> list[str]:
     """`vllm bench serve` over a custom JSONL with already-formatted prompts.
     Callers add the arrival pattern, request count and output length."""
-    return [
+    cmd = [
         "vllm", "bench", "serve",
         "--backend", "vllm",
         "--base-url", f"http://127.0.0.1:{args.port}",
@@ -136,10 +282,25 @@ def bench_command(
         "--num-warmups", "20",
         "--percentile-metrics", "ttft,tpot,itl,e2el",
         "--metric-percentiles", "50,95,99",
-        "--metadata", *metadata, "cache_protocol=fresh_server",
+        "--metadata", *metadata, f"tokenizer_mode={args.tokenizer_mode}",
+        "cache_protocol=fresh_server",
         "--save-result", "--save-detailed",
         "--result-dir", str(out), "--result-filename", f"{name}.json",
     ]  # fmt: skip
+    if args.tokenizer_mode != "auto":
+        cmd += ["--tokenizer-mode", args.tokenizer_mode]
+    return cmd
+
+
+def forced_output_flags(num_prompts: int, seed: int) -> list[str]:
+    """Each request generates exactly its row's `output_tokens`."""
+    return [
+        "--custom-output-len", "-1", "--ignore-eos",
+        "--num-prompts", str(num_prompts), "--no-oversample", "--seed", str(seed),
+    ]  # fmt: skip
+
+
+# ----------------------------------------------------------------- processes
 
 
 def script_interpreter(script: Path) -> str | None:
@@ -239,10 +400,11 @@ def record_environment(out: Path, name: str) -> str:
 
 
 def require_fork(args: argparse.Namespace) -> None:
-    """lease-mlp needs the fork's scheduler and a predictor checkpoint."""
-    if args.sched != "lease-mlp":
+    """The lease scheduler needs the fork in the active venv (and lease-mlp a
+    predictor checkpoint)."""
+    if args.sched == "fcfs":
         return
-    if not args.predictor.is_file():
+    if args.sched == "lease-mlp" and not args.predictor.is_file():
         raise SystemExit(f"Missing predictor checkpoint: {args.predictor}")
     check = subprocess.run(
         [vllm_python(), "-c", f"import {LEASE_SCHEDULER.rsplit('.', 1)[0]}"],
@@ -250,7 +412,7 @@ def require_fork(args: argparse.Namespace) -> None:
         cwd=tempfile.gettempdir(),
     )
     if check.returncode:
-        raise SystemExit("--sched lease-mlp needs the fork (third_party/vllm) in the active venv")
+        raise SystemExit(f"--sched {args.sched} needs the fork (third_party/vllm) in the venv")
 
 
 def wait_healthy(server: subprocess.Popen, port: int, log: Path) -> None:
@@ -306,7 +468,12 @@ def stop(server: subprocess.Popen) -> None:
 
 @contextlib.contextmanager
 def running_server(
-    args: argparse.Namespace, model_dir: Path, max_num_seqs: int, out: Path, name: str
+    args: argparse.Namespace,
+    model_dir: Path,
+    max_num_seqs: int,
+    out: Path,
+    name: str,
+    oracle_file: Path | None = None,
 ) -> Iterator[Path]:
     """Start a fresh server with the step timer on; yield its steps.jsonl path."""
     steps = out / f"{name}.steps.jsonl"
@@ -320,7 +487,7 @@ def running_server(
     server_log = out / f"{name}.server.log"
     with server_log.open("w") as log:
         server = subprocess.Popen(
-            resolve(server_command(args, model_dir, max_num_seqs)),
+            resolve(server_command(args, model_dir, max_num_seqs, oracle_file)),
             stdout=log,
             stderr=subprocess.STDOUT,
             env=env,
@@ -330,6 +497,49 @@ def running_server(
         yield steps
     finally:
         stop(server)
+
+
+def run_once(
+    args: argparse.Namespace,
+    model_dir: Path,
+    out: Path,
+    name: str,
+    workload: Path,
+    rows: list[dict],
+    max_num_seqs: int,
+    traffic: list[str],
+    metadata: list[str],
+) -> dict:
+    """One configuration end to end: provenance, oracle lookup (lease-oracle),
+    fresh server, benchmark, preemption count. `traffic` holds the bench
+    flags for request count, output length and arrivals."""
+    version = record_environment(out, name)
+    oracle_file = None
+    if args.sched == "lease-oracle":
+        oracle_file = write_oracle_lookup(out / f"{name}.oracle.json", rows)
+    metadata = [*metadata, f"scheduler={mode_label(args)}", f"vllm_version={version}"]
+    with running_server(args, model_dir, max_num_seqs, out, name, oracle_file) as steps:
+        run_tee(
+            bench_command(args, model_dir, workload, out, name, metadata) + traffic,
+            out / f"{name}.bench.log",
+        )
+        preempt = record_preemptions(args.port, out, name, expect_zero=False)
+    return {
+        "result": json.loads((out / f"{name}.json").read_text()),
+        "preemptions": preempt,
+        "vllm_version": version,
+        "steps": steps,
+    }
+
+
+def plot(result: Path, output: Path) -> None:
+    subprocess.run(
+        [vllm_python(), "scripts/plot_vllm_results.py", str(result), "--output", str(output)],
+        check=True,
+    )
+
+
+# ----------------------------------------------------------------- summaries
 
 
 def percentile(values: list[float], q: float) -> float:
@@ -364,10 +574,11 @@ def request_records(result: dict) -> tuple[list[dict], int]:
 
 
 def latency_stats(requests: list[dict]) -> dict:
-    """TTFT, TPOT, ITL and end-to-end latency (ms): mean, p50, p99.
+    """Latency (ms): mean, p50 and p99 of TTFT, TPOT, ITL, end to end (E2E)
+    and normalized latency (E2E / output tokens), plus the maximum E2E.
 
-    TPOT is per request: (latency - TTFT) / (output tokens - 1). ITL pools
-    every inter-token gap of every request.
+    TPOT is per request: (E2E - TTFT) / (output tokens - 1). ITL pools every
+    inter-token gap of every request.
     """
     ttft = [r["ttft"] * 1e3 for r in requests]
     e2e = [r["latency"] * 1e3 for r in requests]
@@ -377,11 +588,14 @@ def latency_stats(requests: list[dict]) -> dict:
         if r["output_len"] > 1
     ]
     itl = [x * 1e3 for r in requests for x in r["itl"]]
-    stats = {"requests": len(requests)}
-    for key, values in (("ttft", ttft), ("tpot", tpot), ("itl", itl), ("e2el", e2e)):
+    norm = [r["latency"] * 1e3 / r["output_len"] for r in requests if r["output_len"] > 0]
+    stats: dict = {"requests": len(requests)}
+    series = (("ttft", ttft), ("tpot", tpot), ("itl", itl), ("e2el", e2e), ("norm", norm))
+    for key, values in series:
         stats[f"{key}_mean_ms"] = statistics.fmean(values) if values else float("nan")
         for q in (50, 99):
             stats[f"{key}_p{q}_ms"] = percentile(values, q / 100)
+    stats["e2el_max_ms"] = max(e2e, default=float("nan"))
     return stats
 
 
@@ -396,6 +610,16 @@ def run_summary(result: dict, requests: list[dict], failed: int) -> dict:
     }
 
 
+def summarize_by(result: dict, class_of: Callable[[dict], str]) -> dict:
+    """Overall and per-class latency; class_of maps a request record to its class."""
+    requests, failed = request_records(result)
+    classes: dict[str, list[dict]] = {}
+    for r in requests:
+        classes.setdefault(class_of(r), []).append(r)
+    summary = run_summary(result, requests, failed)
+    return summary | {cls: latency_stats(rows) for cls, rows in sorted(classes.items())}
+
+
 def write_csv(path: Path, fields: list[str], rows: list[dict]) -> Path:
     with path.open("w", newline="") as f:
         writer = csv.DictWriter(f, fieldnames=fields, extrasaction="ignore")
@@ -404,8 +628,195 @@ def write_csv(path: Path, fields: list[str], rows: list[dict]) -> Path:
     return path
 
 
-def plot(result: Path, output: Path) -> None:
-    subprocess.run(
-        [vllm_python(), "scripts/plot_vllm_results.py", str(result), "--output", str(output)],
-        check=True,
+# ------------------------------------------------------ output-length mixes
+
+
+def add_mix_args(parser: argparse.ArgumentParser, short: int, long: int, frac: float) -> None:
+    parser.add_argument("--short-out", type=int, default=short, help="short output tokens")
+    parser.add_argument("--long-out", type=int, default=long, help="long output tokens")
+    parser.add_argument("--long-frac", type=float, default=frac, help="share of long requests")
+    parser.add_argument(
+        "--max-input", type=int, default=256, help="only prompts up to this many tokens"
     )
+
+
+def check_mix_args(parser: argparse.ArgumentParser, args: argparse.Namespace) -> None:
+    if not 0 < args.long_frac < 1:
+        parser.error("--long-frac must be between 0 and 1")
+    if not 0 < args.short_out < args.long_out:
+        parser.error("need 0 < --short-out < --long-out")
+
+
+def mix_spec(args: argparse.Namespace) -> str:
+    return f"out{args.short_out}-{args.long_out}-p{args.long_frac:g}-in{args.max_input}"
+
+
+def mix_rows(args: argparse.Namespace) -> list[dict]:
+    return output_mix(
+        load_dataset(args.dataset),
+        args.num_prompts,
+        args.short_out,
+        args.long_out,
+        args.long_frac,
+        args.max_input,
+        args.seed,
+    )
+
+
+def output_classifier(args: argparse.Namespace):
+    """Class of a benchmark request by its (forced, so exact) output length."""
+    return lambda req: "long" if req["output_len"] >= args.long_out else "short"
+
+
+# ------------------------------------------------------------ Poisson sweeps
+
+
+def add_poisson_args(parser: argparse.ArgumentParser, rates: list[float], n: int) -> None:
+    parser.add_argument(
+        "--rates",
+        type=float,
+        nargs="+",
+        default=rates,
+        help="mean requests/s; one fresh server per rate",
+    )
+    parser.add_argument(
+        "--burstiness",
+        type=float,
+        default=1.0,
+        help="1 = Poisson; below 1 = burstier (gamma arrivals)",
+    )
+    parser.add_argument("--num-prompts", type=int, default=n, help="measured requests per rate")
+    parser.add_argument("--max-num-seqs", type=int, default=16)
+    parser.add_argument("--seed", type=int, default=42, help="workload and arrival seed")
+    parser.add_argument("--dataset", type=Path, default=DEFAULT_DATASET)
+
+
+CLASS_CSV_FIELDS = [
+    "run",
+    "eval",
+    "scheduler",
+    "rate",
+    "burstiness",
+    "preemptions",
+    "class",
+    "requests",
+    "ttft_p50_ms",
+    "ttft_p99_ms",
+    "tpot_p50_ms",
+    "tpot_p99_ms",
+    "itl_p50_ms",
+    "itl_p99_ms",
+    "e2el_p50_ms",
+    "e2el_p99_ms",
+    "e2el_max_ms",
+    "norm_p50_ms",
+    "norm_p99_ms",
+    "request_throughput",
+    "output_throughput",
+]
+
+# (header, key, format) columns for print_class_table.
+DEFAULT_COLUMNS = [
+    ("TTFT p50", "ttft_p50_ms", "{:.0f}"),
+    ("TTFT p99", "ttft_p99_ms", "{:.0f}"),
+    ("TPOT p50", "tpot_p50_ms", "{:.1f}"),
+    ("E2E p50", "e2el_p50_ms", "{:.0f}"),
+    ("E2E p99", "e2el_p99_ms", "{:.0f}"),
+]
+
+
+def class_rows(run: str, record: dict) -> list[dict]:
+    summary = record["summary"]
+    classes = ["all"] + [k for k in summary if isinstance(summary[k], dict) and k != "all"]
+    return [
+        {
+            "run": run,
+            **{k: record.get(k) for k in ("eval", "scheduler", "rate", "burstiness")},
+            "preemptions": record["preemptions"],
+            "class": cls,
+            **summary[cls],
+            "request_throughput": summary["request_throughput"],
+            "output_throughput": summary["output_throughput"],
+        }
+        for cls in classes
+    ]
+
+
+def print_class_table(records: dict[str, dict], columns=DEFAULT_COLUMNS) -> None:
+    """One line per run and class; times in ms."""
+    width = max(len(run) for run in records) + 2
+    header = f"{'run':<{width}}{'class':>7}{'n':>6}"
+    header += "".join(f"{h:>10}" for h, _, _ in columns) + f"{'preempt':>9}"
+    print(header + "\n" + "-" * len(header))
+    for run, record in records.items():
+        for row in class_rows(run, record):
+            cells = "".join(f"{fmt.format(row[key]):>10}" for _, key, fmt in columns)
+            print(
+                f"{run:<{width}}{row['class']:>7}{row['requests']:>6}{cells}{row['preemptions']:>9}"
+            )
+
+
+def write_class_summary(out: Path) -> Path:
+    """Rebuild OUT/summary.csv from every run's summary JSON in OUT."""
+    rows = []
+    for path in sorted(out.glob("*.summary.json")):
+        rows += class_rows(path.name.removesuffix(".summary.json"), json.loads(path.read_text()))
+    return write_csv(out / "summary.csv", CLASS_CSV_FIELDS, rows)
+
+
+def poisson_sweep(
+    args: argparse.Namespace,
+    eval_name: str,
+    rows: list[dict],
+    workload_spec: str,
+    class_of: Callable[[dict], str],
+    columns=DEFAULT_COLUMNS,
+) -> dict[str, dict]:
+    """Run `rows` at every rate in args.rates (fresh server each), then
+    summarize per class. Rows carry their forced `output_tokens`."""
+    model_dir = resolve_model_dir(args)
+    out = args.out
+    workload = write_jsonl(
+        out / "workloads" / f"{workload_spec}-n{args.num_prompts}-s{args.seed}.jsonl", rows
+    )
+    records = {}
+    for rate in args.rates:
+        name = f"{eval_name}-r{rate:g}-{mode_label(args)}{tag_suffix(args)}"
+        traffic = forced_output_flags(args.num_prompts, args.seed) + [
+            "--request-rate", f"{rate:g}", "--burstiness", f"{args.burstiness:g}",
+        ]  # fmt: skip
+        metadata = [
+            f"eval={eval_name}",
+            f"workload={workload_spec}",
+            f"dataset={args.dataset}",
+            f"request_rate={rate:g}",
+            f"burstiness={args.burstiness:g}",
+            f"max_num_seqs={args.max_num_seqs}",
+        ]
+        run = run_once(
+            args, model_dir, out, name, workload, rows, args.max_num_seqs, traffic, metadata
+        )
+        records[name] = {
+            "eval": eval_name,
+            "workload": str(workload),
+            "dataset": str(args.dataset),
+            "rate": rate,
+            "burstiness": args.burstiness,
+            "scheduler": mode_label(args),
+            "preemptions": run["preemptions"],
+            "vllm_version": run["vllm_version"],
+            "summary": summarize_by(run["result"], class_of),
+        }
+        (out / f"{name}.summary.json").write_text(json.dumps(records[name], indent=2) + "\n")
+        plot(out / f"{name}.json", out / "plots" / name)
+    print()
+    print_class_table(records, columns)
+    print(f"\nwrote {write_class_summary(out)}")
+    return records
+
+
+def start(args: argparse.Namespace) -> None:
+    """Common preamble for every evaluation's main()."""
+    os.chdir(PROJECT_ROOT)
+    require_fork(args)
+    args.out.mkdir(parents=True, exist_ok=True)
