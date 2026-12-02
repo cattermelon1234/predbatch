@@ -57,9 +57,10 @@ Set `VLLM_FORK` to use a separate vLLM checkout during migration.
 
 ## Serving evaluations
 
-[`serving_tests/`](serving_tests/) holds one script per evaluation: closed-batch
-overhead, scheduler time vs waiting-queue length, prompt-length variation,
-output-length variation, and starvation. Each compares vLLM's FCFS scheduler
+[`serving_tests/`](serving_tests/) holds one script per evaluation: latency vs
+request rate on realistic traffic, closed-batch overhead, scheduler time vs
+waiting-queue length, prompt-length variation, output-length variation, and
+starvation. Each compares vLLM's FCFS scheduler
 with the length-aware lease scheduler (MLP or oracle predictions), on the fork
 or on stock vLLM. See [serving evaluations](docs/serving-tests.md).
 

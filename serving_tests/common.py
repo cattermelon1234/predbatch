@@ -771,9 +771,13 @@ def poisson_sweep(
     workload_spec: str,
     class_of: Callable[[dict], str],
     columns=DEFAULT_COLUMNS,
+    output_flags: list[str] | None = None,
 ) -> dict[str, dict]:
     """Run `rows` at every rate in args.rates (fresh server each), then
-    summarize per class. Rows carry their forced `output_tokens`."""
+    summarize per class. By default each request generates exactly its row's
+    `output_tokens`; pass output_flags to change that (e.g. natural EOS)."""
+    if output_flags is None:
+        output_flags = forced_output_flags(args.num_prompts, args.seed)
     model_dir = resolve_model_dir(args)
     out = args.out
     workload = write_jsonl(
@@ -782,13 +786,15 @@ def poisson_sweep(
     records = {}
     for rate in args.rates:
         name = f"{eval_name}-r{rate:g}-{mode_label(args)}{tag_suffix(args)}"
-        traffic = forced_output_flags(args.num_prompts, args.seed) + [
+        traffic = output_flags + [
             "--request-rate", f"{rate:g}", "--burstiness", f"{args.burstiness:g}",
         ]  # fmt: skip
         metadata = [
             f"eval={eval_name}",
             f"workload={workload_spec}",
             f"dataset={args.dataset}",
+            f"num_prompts={args.num_prompts}",
+            f"seed={args.seed}",
             f"request_rate={rate:g}",
             f"burstiness={args.burstiness:g}",
             f"max_num_seqs={args.max_num_seqs}",

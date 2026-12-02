@@ -1,8 +1,9 @@
 import contextlib
 import io
+import random
 import unittest
 
-from serving_tests import output_lengths, queue_overhead, starvation
+from serving_tests import natural_lengths, output_lengths, queue_overhead, starvation
 from serving_tests.common import output_classifier
 
 
@@ -60,6 +61,60 @@ class QueueOverheadTest(unittest.TestCase):
         self.assertTrue(all(5 <= r["output_tokens"] <= 9 for r in chosen))
         self.assertGreater(len({r["output_tokens"] for r in chosen}), 1)
         self.assertEqual(queue_overhead.run_name(args), "queue-overhead-n20-async")
+
+
+class NaturalLengthsTest(unittest.TestCase):
+    ROWS = [
+        {"prompt": f"p{i}", "input_tokens": 40 + i, "prompt_token_sha256": f"{i:064x}"}
+        for i in range(12)
+    ]
+
+    def reference(self, rows, seed=7, **override):
+        order = natural_lengths.bench_order(rows, seed)
+        ref = {
+            "seed": str(seed),  # saved by --metadata, as a string
+            "tokenizer_mode": "slow",
+            "input_lens": [r["input_tokens"] for r in order],
+            "output_lens": [10 * (i + 1) for i in range(len(order))],
+            "errors": [""] * len(order),
+        }
+        return order, ref | override
+
+    def test_bench_order_matches_vllm_custom_dataset_shuffle(self):
+        data = list(range(50))
+        random.seed(42)  # what CustomDataset.load_data does
+        random.shuffle(data)
+        self.assertEqual(natural_lengths.bench_order(list(range(50)), 42), data)
+
+    def test_reference_lengths_follow_the_prompts(self):
+        order, ref = self.reference(self.ROWS)
+        rows = natural_lengths.attach_reference_lengths(self.ROWS, ref, cap=2048)
+        by_prompt = {r["prompt"]: r["output_tokens"] for r in rows}
+        for i, row in enumerate(order):
+            self.assertEqual(by_prompt[row["prompt"]], 10 * (i + 1))
+
+    def test_reference_must_match(self):
+        bad = [
+            {"tokenizer_mode": "auto"},
+            {"seed": "8"},  # different order
+            {"errors": ["boom"] + [""] * 11},
+            {"output_lens": [10] * 11},
+        ]
+        for override in bad:
+            _, ref = self.reference(self.ROWS, **override)
+            with self.assertRaises(SystemExit, msg=str(override)):
+                natural_lengths.attach_reference_lengths(self.ROWS, ref, cap=2048)
+        _, ref = self.reference(self.ROWS)
+        with self.assertRaises(SystemExit):
+            natural_lengths.attach_reference_lengths(self.ROWS, ref, cap=50)
+
+    def test_options_and_classes(self):
+        with contextlib.redirect_stderr(io.StringIO()), self.assertRaises(SystemExit):
+            natural_lengths.parse_args(["--sync", "--sched", "lease-oracle"])
+        args = natural_lengths.parse_args([])
+        self.assertGreaterEqual(len(args.rates), 6)
+        classes = [natural_lengths.class_of({"output_len": n}) for n in (1, 127, 128, 511, 512)]
+        self.assertEqual(classes, ["short", "short", "medium", "medium", "long"])
 
 
 if __name__ == "__main__":

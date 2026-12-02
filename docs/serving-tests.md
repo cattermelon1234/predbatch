@@ -9,6 +9,7 @@ summaries) lives in [`common.py`](../serving_tests/common.py).
 |---|---|---|---|
 | `closed_batch.py` | What does one engine step cost when the scheduler has nothing to decide? | N requests at once, N = batch size | Per-step scheduler and CPU time, TTFT/TPOT |
 | `queue_overhead.py` | How does scheduler time grow with the waiting queue? | 512 requests at once, batch 16 | Scheduler time vs waiting-queue length |
+| `natural_lengths.py` | **Headline:** latency vs request rate on realistic traffic | Poisson, 6 rates; natural EOS (cap 2048) | Normalized latency, TTFT, TPOT vs rate |
 | `prompt_lengths.py` | How do long prompts affect serving? | Poisson; equal outputs; uniform or varied prompts | ITL/TPOT and TTFT by prompt class |
 | `output_lengths.py` | Does length-aware scheduling help? | Poisson; 80% short / 20% long outputs | Latency of short vs long requests |
 | `starvation.py` | What do long requests pay? | Poisson at overload; 95% short / 5% long | Long-request E2E (p99, max), preemptions |
@@ -53,10 +54,12 @@ run you compare against it. Other options:
   lookup is keyed by the exporter's token IDs. Everything else uses `auto`.
   Stock vLLM has no slow mode.
 
-lease-oracle needs the true output lengths in advance, so it is offered only
-where outputs are forced (`--ignore-eos`): every evaluation except
-`closed_batch.py`. Forced lengths have nothing to do with the prompt, so the
-MLP's predictions mean little there; use lease-oracle for those comparisons.
+lease-oracle needs the true output lengths in advance. Where outputs are
+forced (`--ignore-eos`), they are known. `natural_lengths.py` takes them from an
+earlier FCFS run (`--oracle-from`). `closed_batch.py` does not offer it. Forced
+lengths have nothing to do with the prompt, so the MLP's predictions mean little
+in the forced-length evaluations; use lease-oracle there, and lease-mlp in
+`natural_lengths.py`.
 
 ## Prompts
 
@@ -76,18 +79,58 @@ from conversation history; creating it needs Hugging Face access, see
 
 ## Poisson evaluations
 
-`prompt_lengths.py`, `output_lengths.py` and `starvation.py` share these
-options:
+`natural_lengths.py`, `prompt_lengths.py`, `output_lengths.py` and
+`starvation.py` share these options:
 
 - `--rates R ...`: mean requests/s; one fresh server per rate.
 - `--burstiness B` (default 1 = Poisson; below 1 is burstier).
 - `--num-prompts N`, `--seed`, `--max-num-seqs` (default 16), `--dataset`, `--out`.
 
 **Choosing rates.** At low load nothing queues and every scheduler looks the
-same, so include rates near capacity. A rough guide from the closed-batch runs:
-about 23 ms per decode step at 16 requests is about 700 output tokens/s, so
-about 2.7 req/s at a mean of 256 output tokens. Calibrate on the node: raise the
-rate until TTFT climbs sharply or preemptions appear.
+same, so a curve needs rates from well below capacity to just past it. The
+earlier FCFS baseline (`runs/vicuna-baseline`, natural lengths, mean about 270
+output tokens) already queues at 2 req/s: it achieved 1.8 req/s with p99 TTFT
+about 3 s. So capacity is about 2 req/s for a mean near 256 output tokens.
+Calibrate on the node: raise the rate until TTFT climbs sharply or preemptions
+appear.
+
+### `natural_lengths.py`: the headline curve
+
+The standard serving benchmark: real prompts, natural output lengths (until
+EOS, capped at 2,048 tokens), Poisson arrivals at 1, 1.25, 1.5, 1.75, 2 and
+2.25 req/s (about half of capacity to just past it), 300 requests per rate. Plot
+latency against rate with one line per
+scheduler; the rate where a line takes off is that scheduler's capacity.
+
+```bash
+# Baselines
+python serving_tests/natural_lengths.py --sync --tokenizer-mode slow       # fork FCFS
+python serving_tests/natural_lengths.py --sync --tag stock034 --step-timing-hook   # stock venv
+
+# Our scheduler with the MLP (the realistic case)
+python serving_tests/natural_lengths.py --sync --tokenizer-mode slow --sched lease-mlp
+
+# Our scheduler with true lengths, taken from the fork FCFS run above
+python serving_tests/natural_lengths.py --sync --sched lease-oracle     --oracle-from runs/natural-lengths/natural-lengths-r1-sync.json
+python serving_tests/natural_lengths.py --sync --sched lease-oracle --oracle-accuracy 0.8     --oracle-from runs/natural-lengths/natural-lengths-r1-sync.json
+```
+
+Notes:
+
+- **Run the fork with `--tokenizer-mode slow`.** The oracle's lookup is keyed by
+  the exporter's (slow) token IDs, and the MLP was trained on them, so all fork
+  runs should tokenize the same way. Stock vLLM only has `auto`; a prompt's
+  token count can differ by one between the modes.
+- **The oracle reference** must be an FCFS run of this evaluation with the same
+  `--dataset`, `--num-prompts`, `--seed` and `--cap`, and `--tokenizer-mode
+  slow`. Any rate works; the lowest is cleanest. The script checks that the
+  reference sent the same prompts in the same order. Greedy outputs can still
+  differ slightly between runs (batching changes floating-point results), so
+  "100%" means "the reference run's lengths".
+- **Classes** are by output length: short (< 128 tokens), medium (< 512), long.
+- **Normalized latency** (E2E / output tokens) is vLLM's headline metric.
+
+Options: `--cap`, `--oracle-from`.
 
 ### `prompt_lengths.py`: long prompts
 
@@ -173,8 +216,8 @@ natural EOS, so `lease-oracle` is not offered here.
 ## Outputs
 
 Each evaluation writes to its own folder under `runs/` (`closed-batch`,
-`queue-overhead`, `prompt-lengths`, `output-lengths`, `starvation`; change with
-`--out`). Run names combine the evaluation, rate, scheduler and tag, e.g.
+`queue-overhead`, `natural-lengths`, `prompt-lengths`, `output-lengths`,
+`starvation`; change with `--out`). Run names combine the evaluation, rate, scheduler and tag, e.g.
 `output-lengths-r2-sync-lease-oracle80` or `starvation-r8-sync-stock034`.
 
 | File | Contents |
