@@ -1,10 +1,14 @@
 """Print a compact latency/throughput table for saved `vllm bench serve` results.
 
 Each argument is a result JSON. Percent changes are relative to the first file.
+"p95 stall" is the 95th percentile, across requests, of each request's longest
+gap between consecutive output tokens. It shows mid-reply pauses (for example,
+from preemption) that TTFT and median TPOT hide. It needs --save-detailed results.
 """
 
 import argparse
 import json
+import math
 from pathlib import Path
 
 COLUMNS = (
@@ -13,13 +17,27 @@ COLUMNS = (
     ("p95_ttft_ms", "p95 TTFT", True),
     ("median_tpot_ms", "p50 TPOT", True),
     ("p95_tpot_ms", "p95 TPOT", True),
+    ("mean_e2el_ms", "mean E2E", True),
+    ("median_e2el_ms", "p50 E2E", True),
     ("p95_e2el_ms", "p95 E2E", True),
+    ("p95_stall_ms", "p95 stall", True),
 )
+OPTIONAL = {"p95_stall_ms"}
+
+
+def p95_stall_ms(result):
+    """Nearest-rank p95 of each request's largest inter-token gap, in ms."""
+    gaps = [max(itl) for itl in result.get("itls") or [] if itl]
+    if not gaps:
+        return None
+    gaps.sort()
+    return 1000 * gaps[math.ceil(0.95 * len(gaps)) - 1]
 
 
 def load(path):
     result = json.loads(Path(path).read_text())
-    missing = [key for key, _, _ in COLUMNS if result.get(key) is None]
+    result["p95_stall_ms"] = p95_stall_ms(result)
+    missing = [key for key, _, _ in COLUMNS if result.get(key) is None and key not in OPTIONAL]
     if missing:
         raise ValueError(f"{path}: missing {', '.join(missing)}")
     return result
@@ -43,7 +61,10 @@ def table(paths):
         cells = []
         for key, _, lower_is_better in COLUMNS:
             value = result[key]
-            if result is reference:
+            if value is None:
+                cells.append(f"{'n/a':>17}")
+                continue
+            if result is reference or reference[key] is None:
                 cells.append(f"{value:>17.1f}")
                 continue
             change = 100 * (value - reference[key]) / reference[key] if reference[key] else 0
