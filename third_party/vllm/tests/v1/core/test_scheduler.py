@@ -70,7 +70,10 @@ from vllm.v1.core.sched.diffusion_scheduler import (
     diffusion_canvas_width,
 )
 from vllm.v1.core.sched.interface import PauseState
-from vllm.v1.core.sched.length_aware_scheduler import LengthAwareScheduler
+from vllm.v1.core.sched.length_aware_scheduler import (
+    AsyncLengthAwareScheduler,
+    LengthAwareScheduler,
+)
 from vllm.v1.core.sched.output import CachedRequestData, SchedulerOutput
 from vllm.v1.core.sched.scheduler import Scheduler
 from vllm.v1.core.single_type_kv_cache_manager import (
@@ -10009,17 +10012,26 @@ def test_ec_eviction_published_when_no_tokens_are_scheduled():
     ]
 
 
-@pytest.mark.parametrize("replacement", ["unseen", "shorter", "longer"])
-def test_length_aware_lease_protects_decode_then_reconsiders(replacement):
-    """Only completed decode work earns lease service; probes can replace expiry."""
+@pytest.mark.parametrize(
+    ("scheduler_cls", "async_scheduling"),
+    [(LengthAwareScheduler, False), (AsyncLengthAwareScheduler, True)],
+    ids=["sync", "async"],
+)
+@pytest.mark.parametrize("replacement", ["unseen", "shorter", "longer", "early"])
+def test_length_aware_lease_protects_decode_then_reconsiders(
+    replacement, scheduler_cls, async_scheduling
+):
+    """Scheduled decode steps earn lease service; probes can replace expiry."""
     scheduler = create_scheduler(
         model="vllm/tiny-random-LlamaForCausalLM",
         max_num_seqs=1,
-        scheduler_cls=LengthAwareScheduler,
+        scheduler_cls=scheduler_cls,
+        async_scheduling=async_scheduling,
         additional_config={
             "length_aware_scheduler": {
                 "lease_iterations": 2,
                 "predictor_checkpoint": "unused.safetensors",
+                "early_token_bonus": 1_000_000 if replacement == "early" else 0,
             }
         },
     )
@@ -10055,7 +10067,8 @@ def test_length_aware_lease_protects_decode_then_reconsiders(replacement):
     if replacement == "longer":
         assert not output.preempted_req_ids
         assert list(output.num_scheduled_tokens) == [incumbent.request_id]
-        assert incumbent.lease_decode_steps == 0
+        # The lease renewed, and this scheduled step is the first of the new one.
+        assert incumbent.lease_decode_steps == 1
     else:
         assert output.preempted_req_ids is not None
         assert incumbent.request_id in output.preempted_req_ids
@@ -10068,6 +10081,50 @@ def test_length_aware_lease_protects_decode_then_reconsiders(replacement):
         complete(output, {incumbent.request_id: 1.0})
         assert incumbent.predicted_total_output_tokens == 16
         assert incumbent.lease_decode_steps == 0
+
+
+def test_length_aware_waiting_time_resets_only_when_scheduled():
+    """A request earns one point per complete interval and loses it on service."""
+    scheduler = create_scheduler(
+        model="vllm/tiny-random-LlamaForCausalLM",
+        max_num_seqs=1,
+        scheduler_cls=LengthAwareScheduler,
+        additional_config={
+            "length_aware_scheduler": {
+                "predictor_checkpoint": "unused.safetensors",
+                "starvation_interval_ms": 10,
+                "early_token_bonus": 1_000_000,
+            }
+        },
+    )
+    running, waiting = create_requests(num_requests=2, num_tokens=4, max_tokens=32)
+    scheduler.add_request(running)
+    output = scheduler.schedule()
+    scheduler.add_request(waiting)
+    waiting_since = scheduler.unscheduled_since_ns[waiting.request_id]
+    assert scheduler._score(waiting, waiting_since + 9_999_999)[0] == 32 - 1_000_000
+    assert scheduler._score(waiting, waiting_since + 10_000_000)[0] == 31 - 1_000_000
+
+    scheduler.update_from_output(
+        output,
+        ModelRunnerOutput(
+            req_ids=[running.request_id],
+            sampled_token_ids=[[42]],
+            predicted_total_output_tokens={running.request_id: 16.0},
+        ),
+    )
+    running_resumed_at = scheduler.unscheduled_since_ns[running.request_id]
+    assert running_resumed_at >= waiting_since
+    assert scheduler._score(running, running_resumed_at)[0] == 15 - 1_000_000
+    scheduler.update_from_output(
+        scheduler.schedule(),
+        ModelRunnerOutput(req_ids=[running.request_id], sampled_token_ids=[[42]]),
+    )
+    running_resumed_at = scheduler.unscheduled_since_ns[running.request_id]
+    assert scheduler._score(running, running_resumed_at)[0] == 14
+    assert scheduler.unscheduled_since_ns[waiting.request_id] == waiting_since
+    scheduler.finish_requests(waiting.request_id, RequestStatus.FINISHED_ABORTED)
+    assert waiting.request_id not in scheduler.unscheduled_since_ns
 
 
 def test_length_aware_prediction_log_joins_prompt_to_actual_length(tmp_path):
@@ -10102,6 +10159,7 @@ def test_length_aware_prediction_log_joins_prompt_to_actual_length(tmp_path):
         "prompt_tokens": 4,
         "raw_prediction": 7.4,
         "predicted": 3,
+        "refreshed_total": None,
         "output_tokens": 3,
         "preemptions": 0,
         "finish_reason": "length",
@@ -10169,3 +10227,202 @@ def test_oracle_prediction_timing_and_lease_replacement(timing):
     replacement = scheduler.schedule()
     assert list(replacement.num_scheduled_tokens) == ["short"]
     assert replacement.preempted_req_ids == {"long"}
+
+
+def _drive_lease(scheduler, depth, steps, on_schedule, predictions):
+    """Schedule `steps` times, applying each output `depth - 1` steps later.
+
+    depth 1 is the synchronous engine; depth 2 schedules step n+1 before step
+    n's output is processed, as the default async engine does.
+    """
+    in_flight = []
+    for step in range(steps):
+        output = scheduler.schedule()
+        on_schedule(step, output)
+        in_flight.append(output)
+        while len(in_flight) >= depth:
+            done = in_flight.pop(0)
+            scheduler.update_from_output(
+                done,
+                ModelRunnerOutput(
+                    req_ids=list(done.num_scheduled_tokens),
+                    sampled_token_ids=[[42] for _ in done.num_scheduled_tokens],
+                    predicted_total_output_tokens={
+                        req_id: value
+                        for req_id, value in predictions.items()
+                        if req_id in done.num_scheduled_tokens
+                    },
+                ),
+            )
+    for done in in_flight:
+        scheduler.update_from_output(
+            done,
+            ModelRunnerOutput(
+                req_ids=list(done.num_scheduled_tokens),
+                sampled_token_ids=[[42] for _ in done.num_scheduled_tokens],
+            ),
+        )
+
+
+@pytest.mark.parametrize(
+    ("scheduler_cls", "async_scheduling", "depth"),
+    [(LengthAwareScheduler, False, 1), (AsyncLengthAwareScheduler, True, 2)],
+    ids=["sync", "async"],
+)
+def test_async_lease_matches_sync_decisions(scheduler_cls, async_scheduling, depth):
+    """Overlapped scheduling grants the same lease steps and replacement.
+
+    The incumbent's prediction reaches the async scheduler one step late, and
+    its lease expires while a decode step is still in flight.
+    """
+    scheduler = create_scheduler(
+        model="vllm/tiny-random-LlamaForCausalLM",
+        max_num_seqs=1,
+        scheduler_cls=scheduler_cls,
+        async_scheduling=async_scheduling,
+        additional_config={
+            "length_aware_scheduler": {
+                "lease_iterations": 2,
+                "predictor_checkpoint": "unused.safetensors",
+            }
+        },
+    )
+    incumbent, candidate = create_requests(
+        num_requests=2, num_tokens=4, max_tokens=32, ignore_eos=True
+    )
+    candidate.predicted_total_output_tokens = 4
+    scheduler.add_request(incumbent)
+    scheduled, leases = [], []
+
+    def on_schedule(step, output):
+        if step == 0:
+            scheduler.add_request(candidate)
+        if step == 1:
+            # Async plans the first decode before the prefill's token is seen:
+            # the prefill token and this decode are both still in flight.
+            assert incumbent.num_output_tokens == (0 if depth == 2 else 1)
+            assert incumbent.num_output_placeholders == (2 if depth == 2 else 0)
+        scheduled.append(list(output.num_scheduled_tokens))
+        leases.append(incumbent.lease_decode_steps)
+        if step == 3:
+            assert output.preempted_req_ids == {incumbent.request_id}
+
+    _drive_lease(scheduler, depth, 5, on_schedule, {incumbent.request_id: 16.0})
+    inc, cand = incumbent.request_id, candidate.request_id
+    # Prefill, two leased decodes, then the shorter candidate replaces it.
+    assert scheduled == [[inc], [inc], [inc], [cand], [cand]]
+    assert leases == [0, 1, 2, 0, 0]
+    assert incumbent.predicted_total_output_tokens == 16
+    # The step in flight at preemption is still delivered, exactly once.
+    assert incumbent.num_output_tokens == 3
+    assert incumbent.num_output_placeholders == 0
+    assert incumbent.num_preemptions == 1
+    assert incumbent.status == RequestStatus.PREEMPTED
+    assert candidate.num_output_tokens == 2
+    assert candidate.lease_decode_steps == 1
+
+
+def test_sync_length_aware_scheduler_rejects_async_engine():
+    """Without placeholder bookkeeping, overlapped steps would corrupt counters."""
+    scheduler = create_scheduler(
+        model="vllm/tiny-random-LlamaForCausalLM",
+        scheduler_cls=AsyncLengthAwareScheduler,
+        additional_config={
+            "length_aware_scheduler": {"predictor_checkpoint": "unused.safetensors"}
+        },
+    )
+    # Platforms without async support resolve the flag to False; force it here.
+    scheduler.vllm_config.scheduler_config.async_scheduling = True
+    arguments = dict(
+        vllm_config=scheduler.vllm_config,
+        kv_cache_config=scheduler.kv_cache_config,
+        block_size=scheduler.block_size,
+        structured_output_manager=scheduler.structured_output_manager,
+    )
+    AsyncLengthAwareScheduler(**arguments)
+    with pytest.raises(ValueError, match="AsyncLengthAwareScheduler"):
+        LengthAwareScheduler(**arguments)
+
+
+def _lease_scheduler(**settings):
+    return create_scheduler(
+        model="vllm/tiny-random-LlamaForCausalLM",
+        max_num_seqs=1,
+        scheduler_cls=LengthAwareScheduler,
+        additional_config={
+            "length_aware_scheduler": {
+                "lease_iterations": 2,
+                "predictor_checkpoint": "unused.safetensors",
+                **settings,
+            }
+        },
+    )
+
+
+def _complete(scheduler, output, prediction=None):
+    scheduler.update_from_output(
+        output,
+        ModelRunnerOutput(
+            req_ids=list(output.num_scheduled_tokens),
+            sampled_token_ids=[[42] for _ in output.num_scheduled_tokens],
+            predicted_total_output_tokens=prediction or {},
+        ),
+    )
+
+
+@pytest.mark.parametrize(
+    "settings",
+    [{"preemption_cutoff": 0}, {"preemption_cutoff": 1.5}, {"overrun_growth": 1}],
+)
+def test_length_aware_rejects_invalid_preemption_settings(settings):
+    with pytest.raises(ValueError, match="preemption_cutoff|overrun_growth"):
+        _lease_scheduler(**settings)
+
+
+@pytest.mark.parametrize("cutoff", [None, 0.1])
+def test_preemption_cutoff_protects_requests_late_in_their_reply(cutoff):
+    """At lease expiry, a request past the cutoff renews instead of yielding."""
+    scheduler = _lease_scheduler(preemption_cutoff=cutoff)
+    incumbent, candidate = create_requests(
+        num_requests=2, num_tokens=4, max_tokens=32, ignore_eos=True
+    )
+    scheduler.add_request(incumbent)
+    _complete(scheduler, scheduler.schedule(), {incumbent.request_id: 16.0})
+    candidate.predicted_total_output_tokens = 4
+    scheduler.add_request(candidate)
+    for _ in range(2):
+        _complete(scheduler, scheduler.schedule())
+    # Three of 16 predicted tokens: past a 0.1 cutoff, far from a full reply.
+    assert scheduler._emitted(incumbent) == 3
+    output = scheduler.schedule()
+    if cutoff is None:
+        assert output.preempted_req_ids == {incumbent.request_id}
+        assert list(output.num_scheduled_tokens) == [candidate.request_id]
+    else:
+        assert not output.preempted_req_ids
+        assert list(output.num_scheduled_tokens) == [incumbent.request_id]
+        assert incumbent.lease_decode_steps == 1
+
+
+def test_overrun_growth_refreshes_estimates_and_keeps_original_prediction(tmp_path):
+    """A request past its prediction stops scoring as one token from done."""
+    log = tmp_path / "predictions.jsonl"
+    scheduler = _lease_scheduler(overrun_growth=1.5, prediction_log_file=str(log))
+    (request,) = create_requests(num_requests=1, num_tokens=4, max_tokens=8)
+    scheduler.add_request(request)
+    _complete(scheduler, scheduler.schedule(), {request.request_id: 2.0})
+    assert scheduler._total_estimate(request) == 2
+    _complete(scheduler, scheduler.schedule())
+    # Output reached the prediction of 2, so the estimate grows to ceil(2 * 1.5).
+    assert scheduler._total_estimate(request) == 3
+    assert scheduler._score(request, 0)[0] == 1
+    _complete(scheduler, scheduler.schedule())
+    assert scheduler._total_estimate(request) == 5
+    assert scheduler._score(request, 0)[0] == 2
+    while not request.is_finished():
+        _complete(scheduler, scheduler.schedule())
+    record = json.loads(log.read_text())
+    assert record["predicted"] == 2
+    assert record["refreshed_total"] == 8
+    assert record["output_tokens"] == 8
+    assert not scheduler.refreshed_totals

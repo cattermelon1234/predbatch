@@ -57,7 +57,7 @@ layout is not a physical Vicuna memory model. Compare modes separately and vary
 ## Trained predictor
 
 The experimental `LengthAwareScheduler` prefers requests with shorter predicted
-remaining output, while granting each admitted request a lease of eight completed
+remaining output, while granting each admitted request a lease of eight scheduled
 decode iterations by default. Enable it explicitly with a trained predictor:
 
 ```bash
@@ -67,6 +67,14 @@ vllm serve lmsys/vicuna-13b-v1.5 \
   --additional-config '{"length_aware_scheduler":{"lease_iterations":8,"predictor_checkpoint":"/models/length_predictor.safetensors"}}'
 ```
 
+To overlap host scheduling with GPU execution, pass
+`--scheduler-cls vllm.v1.core.sched.length_aware_scheduler.AsyncLengthAwareScheduler`
+with `--async-scheduling` instead. The synchronous class rejects async
+scheduling. With async scheduling, a new prediction and the aging timer reset reach
+the scheduler one step after the step that produced them, and a request replaced at
+lease expiry may finish one decode step that was already in flight. That token is
+still delivered.
+
 Tensor parallelism is supported. V1 requires Llama-family text generation and
 does not support pipeline/context parallelism, speculative decoding, LoRA,
 multimodal or streaming-input requests, KV transfer/offload, priority scheduling,
@@ -75,10 +83,11 @@ is disabled.
 
 ## Leases and admission
 
-Prefill chunks, recomputation, and the first sampled token during prefill do not
-count toward the lease. At lease expiry, a request can be replaced by a waiting
-request with strictly shorter predicted remaining output; otherwise its lease
-renews. Memory pressure can preempt a request before its lease expires.
+A decode step counts toward the lease when it is scheduled. Prefill chunks,
+recomputation, and the first sampled token during prefill do not count. At lease expiry, a request can be replaced by a waiting
+request with a strictly lower score; otherwise its lease renews. The default
+score is predicted remaining output. Memory pressure can preempt a request
+before its lease expires.
 
 New requests need prefill before a prediction exists. When the batch is full,
 at most one oldest unseen request per scheduling iteration can replace an expired
@@ -89,6 +98,39 @@ Preemption frees KV state and can require recomputation on resume. Predictions
 persist across preemption. This policy can starve long requests under sustained
 short-request traffic. Benchmark lease lengths and recomputation costs for your
 workload before deploying.
+
+## Optional priority adjustments
+
+Both settings live in `additional_config.length_aware_scheduler` and default to
+`0` (disabled). Lower scores get priority within the existing lease and
+admission rules.
+
+- `starvation_interval_ms=10` subtracts one point per completed 10 ms without
+  service. Waiting time starts at scheduler admission and restarts after each
+  scheduled step completes, including prefill steps. Time spent executing the
+  scheduled step does not earn a waiting bonus.
+- `early_token_bonus=1000000` subtracts one million points until the request has
+  sampled two output tokens, counting the first token sampled at the end of
+  prefill. The usual EOS and length limit checks still run every step.
+
+Enable both fields to add their effects. The oldest unseen request still gets
+the existing admission probe when the batch is full and a lease expires.
+
+## Estimate refresh and late-preemption cutoff
+
+Both settings live in `additional_config.length_aware_scheduler` and default to
+`null` (disabled).
+
+- `overrun_growth=1.5` multiplies a request's estimated total by 1.5 each time
+  its output reaches the estimate. Without it, a request past its prediction
+  scores as one token from done and is never chosen for preemption. The original
+  prediction is kept for logs and accuracy reports; the prediction log also
+  records the last refreshed total as `refreshed_total`.
+- `preemption_cutoff=0.8` stops lease-expiry preemption once a request has
+  produced 80% of its estimated total; its lease renews instead. Late preemption
+  discards the most KV cache for the least gain. Memory pressure can still
+  preempt any request. With both settings, a refresh lowers the produced
+  fraction, so an outrun request can become preemptible again.
 
 ## Predictor checkpoint
 
