@@ -208,6 +208,7 @@ def write_summary_csv(out: Path) -> Path:
 def main(argv: list[str] | None = None) -> int:
     args = parse_args(argv)
     os.chdir(common.PROJECT_ROOT)
+    common.check_build(args)
     common.require_fork(args)
     model_dir = common.resolve_model_dir(args)
     name = run_name(args)

@@ -3,7 +3,8 @@
 
 Workload: real held-out LMSYS prompts, each generating until EOS (capped at
 --cap tokens), arriving as a Poisson process at each of a dense set of
-rates. Output lengths therefore follow the model's real, heavy-tailed
+rates (3 minutes of arrivals per rate, so requests per rate scale with
+the rate). Output lengths therefore follow the model's real, heavy-tailed
 distribution (in the 2 req/s baseline: mean about 270 tokens, median 212, p90
 about 580). This is the standard serving benchmark (vLLM, FastServe,
 Learning-to-Rank): plot latency against request rate, one line per
@@ -12,9 +13,10 @@ scheduler, and see where each one's latency takes off.
   --sched fcfs                 vLLM's default
   --sched lease-mlp            our scheduler with the trained MLP (the realistic case)
   --sched lease-oracle --oracle-from REF.json
-                               our scheduler with the true lengths, taken from an
-                               earlier fcfs run of this eval (REF.json, run with
-                               --tokenizer-mode slow); --oracle-accuracy degrades them
+                               our scheduler with the true lengths, taken from the
+                               highest-rate fcfs run of this eval (REF.json, run with
+                               --tokenizer-mode slow, which sent the most prompts);
+                               --oracle-accuracy degrades them
 
 Reports normalized latency (E2E / output tokens, vLLM's metric), TTFT, TPOT
 and E2E, overall and by output length (short < 128, medium < 512, long).
@@ -38,7 +40,7 @@ examples (on the GPU node, from the repo root):
   python serving_tests/natural_lengths.py --sync --tokenizer-mode slow
   python serving_tests/natural_lengths.py --sync --tokenizer-mode slow --sched lease-mlp
   python serving_tests/natural_lengths.py --sync --sched lease-oracle \\
-      --oracle-from runs/natural-lengths/natural-lengths-r1-sync.json
+      --oracle-from runs/natural-lengths/natural-lengths-r3-sync.json
   python serving_tests/natural_lengths.py --sync --tag stock034 --step-timing-hook
 """
 
@@ -65,12 +67,12 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser.add_argument(
         "--oracle-from",
         type=Path,
-        help="lease-oracle: bench result JSON of an earlier fcfs run of this eval "
-        "(same prompts, seed and cap, --tokenizer-mode slow); its output lengths "
+        help="lease-oracle: bench result JSON of the highest-rate fcfs run of this "
+        "eval (same dataset, seed and cap, --tokenizer-mode slow); its output lengths "
         "become the oracle's true lengths",
     )
     parser.add_argument("--out", type=Path, default=Path("runs/natural-lengths"))
-    common.add_poisson_args(parser, rates=[1.0, 1.25, 1.5, 1.75, 2.0, 2.25], n=300)
+    common.add_poisson_args(parser, rates=[0.5, 1.0, 1.5, 1.75, 2.0, 2.25, 2.5, 3.0], duration=180)
     common.add_server_args(parser)
     args = parser.parse_args(argv)
     common.check_server_args(parser, args)
@@ -88,7 +90,7 @@ def workload_spec(args: argparse.Namespace) -> str:
 
 def select_rows(rows: list[dict], args: argparse.Namespace) -> list[dict]:
     pool = [r for r in rows if r["input_tokens"] + args.cap <= MAX_MODEL_LEN]
-    return common.take(pool, args.num_prompts, random.Random(args.seed), "prompts")
+    return common.take(pool, common.max_requests(args), random.Random(args.seed), "prompts")
 
 
 def bench_order(rows: list[dict], seed: int) -> list[dict]:
@@ -100,28 +102,39 @@ def bench_order(rows: list[dict], seed: int) -> list[dict]:
     return order
 
 
-def attach_reference_lengths(rows: list[dict], reference: dict, cap: int) -> list[dict]:
-    """Give each row the output length it reached in a reference run, for the
-    oracle lookup. The reference must have sent the same prompts in the same
-    order, which its per-request prompt lengths confirm (exactly, when it used
-    the slow tokenizer, like the exporter that counted input_tokens)."""
+def attach_reference_lengths(
+    rows: list[dict], reference: dict, cap: int, needed: int
+) -> list[dict]:
+    """Give rows the output length they reached in a reference run, for the
+    oracle lookup. Every rate sends a prefix of one seeded order, so the
+    reference must have sent at least the `needed` first prompts of that
+    order, which its per-request prompt lengths confirm (exactly, when it
+    used the slow tokenizer, like the exporter that counted input_tokens).
+    Rows the reference never sent get no length."""
     order = bench_order(rows, int(reference.get("seed", -1)))
     inputs, outputs = reference.get("input_lens"), reference.get("output_lens")
-    if not inputs or not outputs or len(inputs) != len(rows) or len(outputs) != len(rows):
-        raise SystemExit("reference has a different number of requests; use the same --num-prompts")
+    if not inputs or not outputs or len(inputs) != len(outputs) or len(inputs) > len(rows):
+        raise SystemExit("reference does not match this workload; use the same --dataset and --cap")
+    if len(inputs) < needed:
+        raise SystemExit(
+            f"reference sent {len(inputs)} prompts but these rates send up to {needed}; "
+            "use the fcfs run at your highest rate as the reference"
+        )
     if any(reference.get("errors") or []):
         raise SystemExit("reference has failed requests; use a clean reference run")
     if reference.get("tokenizer_mode") != "slow":
         raise SystemExit("rerun the reference with --tokenizer-mode slow (the oracle keys need it)")
+    order = order[: len(inputs)]
     if [r["input_tokens"] for r in order] != list(inputs):
         raise SystemExit(
-            "reference sent different prompts or order; use the same --dataset, "
-            "--num-prompts, --seed and --cap"
+            "reference sent different prompts or order; use the same --dataset, --seed and --cap"
         )
     if not all(type(n) is int and 0 < n <= cap for n in outputs):
         raise SystemExit("reference output lengths must be between 1 and --cap")
     length_of = {id(row): n for row, n in zip(order, outputs, strict=True)}
-    return [dict(row, output_tokens=length_of[id(row)]) for row in rows]
+    return [
+        dict(row, output_tokens=length_of[id(row)]) if id(row) in length_of else row for row in rows
+    ]
 
 
 def class_of(request: dict) -> str:
@@ -134,12 +147,10 @@ def main(argv: list[str] | None = None) -> int:
     common.start(args)
     rows = select_rows(common.load_dataset(args.dataset), args)
     if args.sched == "lease-oracle":
-        rows = attach_reference_lengths(rows, json.loads(args.oracle_from.read_text()), args.cap)
+        reference = json.loads(args.oracle_from.read_text())
+        rows = attach_reference_lengths(rows, reference, args.cap, common.max_requests(args))
     # Natural EOS: one cap for every request, no --ignore-eos.
-    output_flags = [
-        "--custom-output-len", str(args.cap),
-        "--num-prompts", str(args.num_prompts), "--no-oversample", "--seed", str(args.seed),
-    ]  # fmt: skip
+    output_flags = ["--custom-output-len", str(args.cap)]
     common.poisson_sweep(
         args,
         "natural-lengths",

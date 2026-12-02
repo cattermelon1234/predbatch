@@ -5,14 +5,32 @@ defines its workload, its sweep and what it reports. Everything else (server
 and client commands, scheduler options, prompt selection, provenance, latency
 summaries) lives in [`common.py`](../serving_tests/common.py).
 
+The evaluations come in three tiers:
+
+**Headline: realistic traffic.** Real prompts with natural output lengths. These
+give the results to lead with.
+
 | File | Question | Traffic | Main result |
 |---|---|---|---|
-| `closed_batch.py` | What does one engine step cost when the scheduler has nothing to decide? | N requests at once, N = batch size | Per-step scheduler and CPU time, TTFT/TPOT |
-| `queue_overhead.py` | How does scheduler time grow with the waiting queue? | 512 requests at once, batch 16 | Scheduler time vs waiting-queue length |
-| `natural_lengths.py` | **Headline:** latency vs request rate on realistic traffic | Poisson, 6 rates; natural EOS (cap 2048) | Normalized latency, TTFT, TPOT vs rate |
-| `prompt_lengths.py` | How do long prompts affect serving? | Poisson; equal outputs; uniform or varied prompts | ITL/TPOT and TTFT by prompt class |
+| `natural_lengths.py` | How does latency grow with load? | Poisson, 8 rates; natural EOS (cap 2048) | Latency vs rate curves (normalized latency, TTFT, TPOT) |
+| `slo_capacity.py` | What is the highest rate that meets latency SLOs? | Same traffic; rate found by bisection | Goodput: one number per scheduler |
+
+**Case studies: why a scheduler wins or loses.** Controlled workloads that
+isolate one effect each. They report latency/throughput curves and per-class
+latency; no SLO search (`plot_curves.py` can still score them against SLOs).
+
+| File | Question | Traffic | Main result |
+|---|---|---|---|
 | `output_lengths.py` | Does length-aware scheduling help? | Poisson; 80% short / 20% long outputs | Latency of short vs long requests |
 | `starvation.py` | What do long requests pay? | Poisson at overload; 95% short / 5% long | Long-request E2E (p99, max), preemptions |
+| `prompt_lengths.py` | How do long prompts affect serving? | Poisson; equal outputs; uniform or varied prompts | ITL/TPOT and TTFT by prompt class |
+
+**Overhead microbenchmarks: what the scheduler itself costs.**
+
+| File | Question | Traffic | Main result |
+|---|---|---|---|
+| `closed_batch.py` | What does one engine step cost with nothing to decide? | N requests at once, N = batch size | Per-step scheduler and CPU time, TTFT/TPOT |
+| `queue_overhead.py` | How does scheduler time grow with the waiting queue? | 512 requests at once, batch 16 | Scheduler time vs waiting-queue length |
 
 Results from the first closed-batch runs, and how the step timer works, are in
 [closed-batch-baseline.md](closed-batch-baseline.md).
@@ -31,6 +49,43 @@ The scripts run whatever `vllm` the active venv provides. For the stock vLLM
 `--tag stock034 --step-timing-hook` (the tag only renames outputs; the hook adds
 the step timer stock vLLM lacks). Each run's `<name>.vllm.txt` records the vLLM
 that served it.
+
+## Running the whole suite
+
+[`run_suite.sh`](../serving_tests/run_suite.sh) runs every evaluation for one
+configuration, then draws the charts. Run it inside tmux so a dropped SSH
+session does not stop it:
+
+```bash
+tmux new -s evals
+cd ~/ese6800/predbatch && git pull
+bash serving_tests/run_suite.sh fork-fcfs          # run first: makes the oracle reference
+# Ctrl-b d to detach; `tmux attach -t evals` to come back
+```
+
+| Config | vLLM | Scheduler |
+|---|---|---|
+| `fork-fcfs` | the fork (`.venv`) | vLLM's default FCFS, `--tokenizer-mode slow` |
+| `stock` | stock vLLM (`STOCK_VENV`, default `/lambda/nfs/ese6800/.venv-vllm`) | FCFS, tagged `stock034`, with the timer hook |
+| `lease-mlp` | the fork | our scheduler with the MLP |
+| `lease-oracle` | the fork | our scheduler with true lengths; `ORACLE_ACCURACY=0.8` for degraded predictions |
+
+- It activates the right venv itself and stops if that venv is stale.
+- Pass evaluation names to run a subset:
+  `bash serving_tests/run_suite.sh lease-mlp natural_lengths slo_capacity`.
+- One evaluation failing does not stop the others; the end of the log lists
+  what passed and failed. Everything goes to `runs/suite-<config>-<time>.log`.
+- **Don't switch branches on the node while it runs.** The suite stops if the
+  checkout changes, because the scripts and the fork's code would change under
+  it.
+- `lease-oracle` needs the `fork-fcfs` natural-lengths run at 3 req/s as its
+  reference (`ORACLE_FROM` to use another); without it, the two headline
+  evaluations are skipped and the case studies still run.
+- `LEASE_ITERS=32` changes the lease length for the `lease-*` configs.
+
+The whole suite is about 3–4 hours per configuration. The order is the
+overhead tests (minutes), then the headline evaluations, then the case
+studies.
 
 ## Schedulers (every evaluation)
 
@@ -72,7 +127,7 @@ arrival times.
 
 Real first-turn prompts are mostly short (median about 67 tokens, about 1%
 over 1,000). Each script prints how many prompts each band has and stops
-before starting a server if a band is short. Lower `--num-prompts`, widen the
+before starting a server if a band is short. Lower `--duration`, widen the
 band, or pass `--dataset data/vicuna13b-test-any-turn.jsonl` (more long prompts
 from conversation history; creating it needs Hugging Face access, see
 [vicuna-vllm.md](vicuna-vllm.md)).
@@ -80,11 +135,21 @@ from conversation history; creating it needs Hugging Face access, see
 ## Poisson evaluations
 
 `natural_lengths.py`, `prompt_lengths.py`, `output_lengths.py` and
-`starvation.py` share these options:
+`starvation.py` share these options (`slo_capacity.py` takes the same ones
+except `--rates`):
 
 - `--rates R ...`: mean requests/s; one fresh server per rate.
+- `--duration S`: seconds of arrivals per rate. Each rate sends rate × duration
+  requests, at least `--min-prompts` (default 100), so low rates stay short and
+  every rate runs for about the same time. `--num-prompts N` instead sends a
+  fixed N at every rate.
 - `--burstiness B` (default 1 = Poisson; below 1 is burstier).
-- `--num-prompts N`, `--seed`, `--max-num-seqs` (default 16), `--dataset`, `--out`.
+- `--seed`, `--max-num-seqs` (default 16), `--dataset`, `--out`.
+
+All rates draw from one seeded workload sized for the highest rate; each rate
+sends a prefix of the same order, so lower rates use a subset of the same
+prompts. Each run takes about its duration, plus draining the queue and loading
+the model (about a minute or two).
 
 **Choosing rates.** At low load nothing queues and every scheduler looks the
 same, so a curve needs rates from well below capacity to just past it. The
@@ -97,10 +162,13 @@ appear.
 ### `natural_lengths.py`: the headline curve
 
 The standard serving benchmark: real prompts, natural output lengths (until
-EOS, capped at 2,048 tokens), Poisson arrivals at 1, 1.25, 1.5, 1.75, 2 and
-2.25 req/s (about half of capacity to just past it), 300 requests per rate. Plot
-latency against rate with one line per
-scheduler; the rate where a line takes off is that scheduler's capacity.
+EOS, capped at 2,048 tokens), Poisson arrivals at 0.5, 1, 1.5, 1.75, 2, 2.25,
+2.5 and 3 req/s (low-load points, dense around the knee near 2 req/s, one
+clearly overloaded point), 3 minutes of arrivals per rate (100 to 540
+requests). Past capacity the queue grows for as long as requests arrive, so
+overloaded latencies reflect the run length more than the scheduler; there is
+little to learn from going further. Plot latency against rate with one line
+per scheduler; the rate where a line takes off is that scheduler's capacity.
 
 ```bash
 # Baselines
@@ -110,9 +178,9 @@ python serving_tests/natural_lengths.py --sync --tag stock034 --step-timing-hook
 # Our scheduler with the MLP (the realistic case)
 python serving_tests/natural_lengths.py --sync --tokenizer-mode slow --sched lease-mlp
 
-# Our scheduler with true lengths, taken from the fork FCFS run above
-python serving_tests/natural_lengths.py --sync --sched lease-oracle     --oracle-from runs/natural-lengths/natural-lengths-r1-sync.json
-python serving_tests/natural_lengths.py --sync --sched lease-oracle --oracle-accuracy 0.8     --oracle-from runs/natural-lengths/natural-lengths-r1-sync.json
+# Our scheduler with true lengths, from the fork FCFS run at the highest rate
+python serving_tests/natural_lengths.py --sync --sched lease-oracle     --oracle-from runs/natural-lengths/natural-lengths-r3-sync.json
+python serving_tests/natural_lengths.py --sync --sched lease-oracle --oracle-accuracy 0.8     --oracle-from runs/natural-lengths/natural-lengths-r3-sync.json
 ```
 
 Notes:
@@ -121,16 +189,53 @@ Notes:
   the exporter's (slow) token IDs, and the MLP was trained on them, so all fork
   runs should tokenize the same way. Stock vLLM only has `auto`; a prompt's
   token count can differ by one between the modes.
-- **The oracle reference** must be an FCFS run of this evaluation with the same
-  `--dataset`, `--num-prompts`, `--seed` and `--cap`, and `--tokenizer-mode
-  slow`. Any rate works; the lowest is cleanest. The script checks that the
-  reference sent the same prompts in the same order. Greedy outputs can still
+- **The oracle reference** must be the FCFS run of this evaluation at the
+  highest rate you will run (it sent the most prompts, and every lower rate
+  sends a prefix of the same order), with the same `--dataset`, `--seed` and
+  `--cap`, and `--tokenizer-mode slow`. The script checks that the reference
+  sent the same prompts in the same order and covers every rate. Greedy outputs can still
   differ slightly between runs (batching changes floating-point results), so
   "100%" means "the reference run's lengths".
 - **Classes** are by output length: short (< 128 tokens), medium (< 512), long.
 - **Normalized latency** (E2E / output tokens) is vLLM's headline metric.
 
 Options: `--cap`, `--oracle-from`.
+
+### `slo_capacity.py`: goodput under SLOs
+
+```bash
+python serving_tests/slo_capacity.py --sync --tokenizer-mode slow                  # fork FCFS
+python serving_tests/slo_capacity.py --sync --tokenizer-mode slow --sched lease-mlp
+python serving_tests/slo_capacity.py --sync --sched lease-oracle     --oracle-from runs/natural-lengths/natural-lengths-r3-sync.json
+python serving_tests/slo_capacity.py --sync --tag stock034 --step-timing-hook          # stock venv
+```
+
+The `natural_lengths.py` traffic, but instead of a fixed rate grid it searches
+for the highest rate at which at least `--target` (default 90%) of requests
+meet both TTFT ≤ `--ttft-slo-ms` (default 1000) and TPOT ≤ `--tpot-slo-ms`
+(default 50, about twice the unloaded decode step). It probes `--hi` (default
+3 req/s) first, then bisects down toward `--lo` (default 0.5) until the window
+is narrower than `--tolerance` (0.1 req/s): about 5–7 runs, each a normal
+3-minute run with a fresh server. This is DistServe's goodput and Sarathi-Serve's
+capacity: one number per scheduler, e.g. "sustains 1.83 req/s, fails at 1.91".
+
+- **Choosing SLOs.** Sarathi-Serve and FastServe set targets as multiples of the
+  unloaded step time (here about 23 ms per decode step): TPOT ≈ 2× (50 ms) is
+  strict, 5× (115 ms) relaxed. Report the SLO with the number.
+- **Trying other SLOs is cheap.** Meeting the SLO is computed from each
+  request's saved TTFT and TPOT, so `--reuse` re-scores runs already made at a
+  rate instead of rerunning them; only rates the new search needs that were
+  never run cost GPU time. Keep `--duration` and the workload the same when
+  reusing.
+- **The oracle reference** is the fork FCFS `natural_lengths.py` run at a rate of
+  at least `--hi`, as for `natural_lengths.py`.
+- **Assumes attainment falls as load rises**, which holds for these workloads;
+  each probe's attainment is printed so you can check.
+
+Outputs go to `runs/slo-capacity/`: one run per probed rate (same files as the
+other evaluations, so `plot_curves.py` can draw them), plus
+`<scheduler>-<slo>.capacity.json` with the probes and the result, and
+`capacity.csv` with one row per scheduler and SLO.
 
 ### `prompt_lengths.py`: long prompts
 
@@ -139,7 +244,9 @@ python serving_tests/prompt_lengths.py --prompts uniform --sync
 python serving_tests/prompt_lengths.py --prompts varied --sync
 ```
 
-Every request generates 256 tokens. `uniform` takes prompts of 48–80 tokens;
+Rates 0.5, 1, 1.5, 2, 2.25 and 2.5 req/s, 2.5 minutes of arrivals each (up to
+375 requests, which the prompt bands can supply without reuse). Every request
+generates 256 tokens. `uniform` takes prompts of 48–80 tokens;
 `varied` takes 80% under 128 tokens and 20% of at least 384. Long prompts hurt
 through prefill: chunks of up to 2,048 tokens per step share steps with running
 requests and delay their next token, and long prompts take more KV cache. Look
@@ -156,7 +263,8 @@ python serving_tests/output_lengths.py --sync --sched lease-oracle --oracle-accu
 ```
 
 Prompts of at most 256 tokens; 80% generate 64 tokens and 20% generate 1024
-(mean 256); rates 1.5, 2 and 2.5 req/s. With FCFS, short requests wait behind
+(mean 256); rates 0.5, 1, 1.5, 2, 2.25 and 2.5 req/s, 3 minutes each. With FCFS,
+short requests wait behind
 long ones once the batch is full. Expect lease runs to cut short-request TTFT
 and E2E, with long requests paying a little. Normalized latency (E2E per output
 token) puts both classes on one scale.
@@ -172,7 +280,8 @@ python serving_tests/starvation.py --sync --sched lease-oracle --lease-iters 32
 ```
 
 95% of requests generate 32 tokens and 5% generate 1024, at 6, 8 and 10 req/s
-(at or above capacity), 600 requests per rate. The lease scheduler does not age
+(at or above capacity), 1 minute of arrivals each (360 to 600 requests). The
+lease scheduler does not age
 waiting requests: when a lease expires and a shorter request is waiting, the
 long request is preempted and later recomputed. Under steady short traffic,
 long requests can wait until the stream ends. Look at the long class's E2E p99
@@ -216,8 +325,8 @@ natural EOS, so `lease-oracle` is not offered here.
 ## Outputs
 
 Each evaluation writes to its own folder under `runs/` (`closed-batch`,
-`queue-overhead`, `natural-lengths`, `prompt-lengths`, `output-lengths`,
-`starvation`; change with `--out`). Run names combine the evaluation, rate, scheduler and tag, e.g.
+`queue-overhead`, `natural-lengths`, `slo-capacity`, `prompt-lengths`,
+`output-lengths`, `starvation`; change with `--out`). Run names combine the evaluation, rate, scheduler and tag, e.g.
 `output-lengths-r2-sync-lease-oracle80` or `starvation-r8-sync-stock034`.
 
 | File | Contents |
@@ -231,6 +340,32 @@ Each evaluation writes to its own folder under `runs/` (`closed-batch`,
 | `<name>.server.log`, `<name>.bench.log` | Server and client output |
 | `<name>.vllm.txt`, `.environment.txt`, `.nvidia-smi.txt`, `.repo.txt` | Provenance |
 | `plots/<name>/` | Latency plots from `scripts/plot_vllm_results.py` |
+
+## Charts: `plot_curves.py`
+
+```bash
+python serving_tests/plot_curves.py runs/natural-lengths
+python serving_tests/plot_curves.py runs/prompt-lengths --ttft-slo-ms 1000 --tpot-slo-ms 50
+python serving_tests/plot_curves.py runs/output-lengths runs/output-lengths-stock --out figs
+```
+
+Reads every Poisson run in the given folders, makes one line per series (the
+evaluation variant and/or scheduler and tag, whichever differs), and writes to
+`<folder>/curves/` (PNG and SVG):
+
+| Chart | Shows |
+|---|---|
+| `latency_vs_rate` | Normalized latency, E2E p99, TTFT p50/p99, TPOT p50, ITL p99 vs offered rate (vLLM style) |
+| `throughput_vs_rate` | Achieved vs offered requests/s, and output tokens/s: where a system stops keeping up |
+| `latency_vs_throughput` | Median normalized latency vs achieved throughput (Orca style) |
+| `slo_attainment` | Share of requests meeting both SLOs vs rate, with the goodput target line (DistServe style) |
+| `classes_vs_rate` | TTFT p99 and E2E p50 per request class, when the evaluation has classes |
+
+It also writes `curves.csv` (every plotted number) and prints **goodput** per
+series: the highest offered rate at which at least `--target` (default 90%) of
+requests meet TTFT ≤ `--ttft-slo-ms` (default 1000) and TPOT ≤ `--tpot-slo-ms`
+(default 50, about twice the unloaded TPOT). Between tested rates it
+interpolates linearly, so denser rates give a more precise goodput.
 
 ## Metrics
 

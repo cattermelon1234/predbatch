@@ -195,7 +195,8 @@ def main(argv: list[str] | None = None) -> int:
     workload = common.write_jsonl(out / "workloads" / f"{spec}-n{args.n}-s{args.seed}.jsonl", rows)
 
     # All n at once (rate inf, no concurrency cap); max-num-seqs keeps the rest waiting.
-    traffic = common.forced_output_flags(args.n, args.seed) + ["--request-rate", "inf"]
+    traffic = [*common.FORCED_OUTPUT, *common.count_flags(args.n, args.seed)]
+    traffic += ["--request-rate", "inf"]
     metadata = [
         "eval=queue-overhead",
         f"workload={spec}",

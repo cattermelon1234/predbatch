@@ -158,7 +158,7 @@ def take(pool: list[dict], n: int, rng: random.Random, label: str) -> list[dict]
     print(f"{label}: need {n}, dataset has {len(pool)}{span}")
     if len(pool) < n:
         raise SystemExit(
-            f"not enough {label} prompts without reuse; lower --num-prompts, widen the "
+            f"not enough {label} prompts without reuse; lower --duration or --num-prompts, widen the "
             "prompt band, or use a dataset with more of them (e.g. the any-turn export)"
         )
     return rng.sample(pool, n)
@@ -200,8 +200,10 @@ def write_oracle_lookup(path: Path, rows: list[dict]) -> Path:
     format of vllm/length_aware/oracle.py. The hash is the exporter's
     `prompt_token_sha256` (slow tokenizer, with BOS), so the server must run
     with --tokenizer-mode slow."""
-    missing = [r.get("prompt_id", "?") for r in rows if "prompt_token_sha256" not in r]
-    if missing:
+    rows = [r for r in rows if "output_tokens" in r]  # natural lengths: known prompts only
+    if not rows:
+        raise SystemExit("lease-oracle: no prompt has a known output length")
+    if any("prompt_token_sha256" not in r for r in rows):
         raise SystemExit("lease-oracle needs prompt_token_sha256 in the dataset rows")
     lengths = {r["prompt_token_sha256"]: r["output_tokens"] for r in rows}
     if len(lengths) != len(rows):
@@ -292,12 +294,15 @@ def bench_command(
     return cmd
 
 
-def forced_output_flags(num_prompts: int, seed: int) -> list[str]:
-    """Each request generates exactly its row's `output_tokens`."""
-    return [
-        "--custom-output-len", "-1", "--ignore-eos",
-        "--num-prompts", str(num_prompts), "--no-oversample", "--seed", str(seed),
-    ]  # fmt: skip
+FORCED_OUTPUT = ["--custom-output-len", "-1", "--ignore-eos"]
+"""Bench flags so each request generates exactly its row's `output_tokens`."""
+
+
+def count_flags(num_prompts: int, seed: int) -> list[str]:
+    """Send num_prompts requests. The client shuffles the whole workload file
+    with --seed and takes the first num_prompts, so smaller counts are
+    prefixes of the same order."""
+    return ["--num-prompts", str(num_prompts), "--no-oversample", "--seed", str(seed)]
 
 
 # ----------------------------------------------------------------- processes
@@ -620,6 +625,40 @@ def summarize_by(result: dict, class_of: Callable[[dict], str]) -> dict:
     return summary | {cls: latency_stats(rows) for cls, rows in sorted(classes.items())}
 
 
+def slo_attainment(result: dict, ttft_slo: float, tpot_slo: float) -> float:
+    """Share of all sent requests with TTFT <= ttft_slo and TPOT <= tpot_slo
+    (ms). Failed requests count as misses."""
+    requests, failed = request_records(result)
+    total = len(requests) + failed
+    met = sum(
+        1
+        for r in requests
+        if r["ttft"] * 1e3 <= ttft_slo
+        and (
+            r["output_len"] <= 1
+            or (r["latency"] - r["ttft"]) * 1e3 / (r["output_len"] - 1) <= tpot_slo
+        )
+    )
+    return met / total if total else float("nan")
+
+
+def goodput(points: list[tuple[float, float]], target: float) -> tuple[str, float | None]:
+    """Highest rate meeting the attainment target, interpolated between the
+    last passing and first failing tested rate."""
+    points = sorted(points)
+    last_pass = None
+    for (r0, a0), (r1, a1) in zip(points, points[1:], strict=False):
+        if a0 >= target:
+            last_pass = r0
+        if a0 >= target > a1:
+            return "interpolated", r0 + (a0 - target) / (a0 - a1) * (r1 - r0)
+    if points and points[-1][1] >= target:
+        return "above max tested", points[-1][0]
+    if points and points[0][1] < target:
+        return "below min tested", None
+    return "interpolated", last_pass
+
+
 def write_csv(path: Path, fields: list[str], rows: list[dict]) -> Path:
     with path.open("w", newline="") as f:
         writer = csv.DictWriter(f, fieldnames=fields, extrasaction="ignore")
@@ -654,7 +693,7 @@ def mix_spec(args: argparse.Namespace) -> str:
 def mix_rows(args: argparse.Namespace) -> list[dict]:
     return output_mix(
         load_dataset(args.dataset),
-        args.num_prompts,
+        max_requests(args),
         args.short_out,
         args.long_out,
         args.long_frac,
@@ -671,7 +710,7 @@ def output_classifier(args: argparse.Namespace):
 # ------------------------------------------------------------ Poisson sweeps
 
 
-def add_poisson_args(parser: argparse.ArgumentParser, rates: list[float], n: int) -> None:
+def add_poisson_args(parser: argparse.ArgumentParser, rates: list[float], duration: float) -> None:
     parser.add_argument(
         "--rates",
         type=float,
@@ -685,10 +724,32 @@ def add_poisson_args(parser: argparse.ArgumentParser, rates: list[float], n: int
         default=1.0,
         help="1 = Poisson; below 1 = burstier (gamma arrivals)",
     )
-    parser.add_argument("--num-prompts", type=int, default=n, help="measured requests per rate")
+    parser.add_argument(
+        "--duration",
+        type=float,
+        default=duration,
+        help="seconds of arrivals per rate; requests per rate = rate x duration "
+        "(at least --min-prompts)",
+    )
+    parser.add_argument("--min-prompts", type=int, default=100, help="floor for low rates")
+    parser.add_argument(
+        "--num-prompts", type=int, help="fixed requests per rate (overrides --duration)"
+    )
     parser.add_argument("--max-num-seqs", type=int, default=16)
     parser.add_argument("--seed", type=int, default=42, help="workload and arrival seed")
     parser.add_argument("--dataset", type=Path, default=DEFAULT_DATASET)
+
+
+def requests_for(args: argparse.Namespace, rate: float) -> int:
+    """Requests sent at one rate: fixed (--num-prompts) or rate x duration."""
+    if args.num_prompts is not None:
+        return args.num_prompts
+    return max(args.min_prompts, math.ceil(rate * args.duration))
+
+
+def max_requests(args: argparse.Namespace) -> int:
+    """Distinct prompts the workload needs: the largest count over all rates."""
+    return max(requests_for(args, rate) for rate in args.rates)
 
 
 CLASS_CSV_FIELDS = [
@@ -774,26 +835,29 @@ def poisson_sweep(
     output_flags: list[str] | None = None,
 ) -> dict[str, dict]:
     """Run `rows` at every rate in args.rates (fresh server each), then
-    summarize per class. By default each request generates exactly its row's
-    `output_tokens`; pass output_flags to change that (e.g. natural EOS)."""
+    summarize per class. Each rate sends requests_for(args, rate) requests,
+    a prefix of the same seeded order. By default each request generates
+    exactly its row's `output_tokens`; pass output_flags to change that (e.g.
+    natural EOS)."""
     if output_flags is None:
-        output_flags = forced_output_flags(args.num_prompts, args.seed)
+        output_flags = FORCED_OUTPUT
     model_dir = resolve_model_dir(args)
     out = args.out
     workload = write_jsonl(
-        out / "workloads" / f"{workload_spec}-n{args.num_prompts}-s{args.seed}.jsonl", rows
+        out / "workloads" / f"{workload_spec}-n{len(rows)}-s{args.seed}.jsonl", rows
     )
     records = {}
     for rate in args.rates:
         name = f"{eval_name}-r{rate:g}-{mode_label(args)}{tag_suffix(args)}"
-        traffic = output_flags + [
+        n = requests_for(args, rate)
+        traffic = output_flags + count_flags(n, args.seed) + [
             "--request-rate", f"{rate:g}", "--burstiness", f"{args.burstiness:g}",
         ]  # fmt: skip
         metadata = [
             f"eval={eval_name}",
             f"workload={workload_spec}",
             f"dataset={args.dataset}",
-            f"num_prompts={args.num_prompts}",
+            f"num_prompts={n}",
             f"seed={args.seed}",
             f"request_rate={rate:g}",
             f"burstiness={args.burstiness:g}",
@@ -821,8 +885,31 @@ def poisson_sweep(
     return records
 
 
+def serves_fork() -> bool:
+    """Whether the active venv's vLLM is the fork (third_party/vllm)."""
+    check = subprocess.run(
+        [vllm_python(), "-c", "import vllm.length_aware"],
+        capture_output=True,
+        cwd=tempfile.gettempdir(),
+    )
+    return check.returncode == 0
+
+
+def check_build(args: argparse.Namespace) -> None:
+    """Refuse a run labeled as stock vLLM when the fork is active, so a
+    forgotten venv switch cannot produce mislabeled baselines."""
+    wants_stock = args.step_timing_hook or "stock" in args.tag
+    if wants_stock and serves_fork():
+        raise SystemExit(
+            f"--step-timing-hook/--tag {args.tag!r} mean stock vLLM, but the active venv "
+            f"serves the fork ({vllm_executable()}). Activate the stock venv first, or drop "
+            "those options for a fork run."
+        )
+
+
 def start(args: argparse.Namespace) -> None:
     """Common preamble for every evaluation's main()."""
     os.chdir(PROJECT_ROOT)
+    check_build(args)
     require_fork(args)
     args.out.mkdir(parents=True, exist_ok=True)

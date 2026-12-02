@@ -139,10 +139,20 @@ class WorkloadTest(unittest.TestCase):
         self.assertEqual(document["schema"], "length-aware-oracle-replay-v1")
         self.assertEqual(document["lengths"], {f"{0:064x}": 7, f"{1:064x}": 14})
 
-    def test_forced_output_flags(self):
-        flags = common.forced_output_flags(10, 3)
-        self.assertEqual(flags[flags.index("--custom-output-len") + 1], "-1")
-        self.assertIn("--ignore-eos", flags)
+    def test_forced_output_and_count_flags(self):
+        self.assertEqual(common.FORCED_OUTPUT, ["--custom-output-len", "-1", "--ignore-eos"])
+        flags = common.count_flags(10, 3)
+        self.assertEqual(flags[flags.index("--num-prompts") + 1], "10")
+        self.assertEqual(flags[flags.index("--seed") + 1], "3")
+
+    def test_requests_scale_with_rate(self):
+        parser = argparse.ArgumentParser()
+        common.add_poisson_args(parser, rates=[0.5, 2.0, 3.0], duration=180)
+        args = parser.parse_args([])
+        self.assertEqual([common.requests_for(args, r) for r in args.rates], [100, 360, 540])
+        self.assertEqual(common.max_requests(args), 540)
+        fixed = parser.parse_args(["--num-prompts", "50"])
+        self.assertEqual(common.max_requests(fixed), 50)
 
 
 class SummaryTest(unittest.TestCase):
@@ -175,6 +185,23 @@ class SummaryTest(unittest.TestCase):
         with contextlib.redirect_stdout(io.StringIO()) as printed:
             common.print_class_table({"run": record | {"summary": summary}})
         self.assertIn("short", printed.getvalue())
+
+
+class BuildCheckTest(unittest.TestCase):
+    def test_stock_labels_refused_on_the_fork(self):
+        for argv in (["--step-timing-hook"], ["--tag", "stock034"]):
+            args = server_args(argv)
+            with (
+                mock.patch.object(common, "serves_fork", return_value=True),
+                mock.patch.object(common, "vllm_executable", return_value="/x/.venv/bin/vllm"),
+                self.assertRaises(SystemExit) as caught,
+            ):
+                common.check_build(args)
+            self.assertIn("stock venv", str(caught.exception))
+        with mock.patch.object(common, "serves_fork", return_value=False):
+            common.check_build(server_args(["--tag", "stock034", "--step-timing-hook"]))
+        with mock.patch.object(common, "serves_fork", side_effect=AssertionError("not needed")):
+            common.check_build(server_args(["--tag", "fork-run"]))
 
 
 if __name__ == "__main__":

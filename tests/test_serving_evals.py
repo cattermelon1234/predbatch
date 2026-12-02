@@ -69,8 +69,8 @@ class NaturalLengthsTest(unittest.TestCase):
         for i in range(12)
     ]
 
-    def reference(self, rows, seed=7, **override):
-        order = natural_lengths.bench_order(rows, seed)
+    def reference(self, rows, seed=7, sent=None, **override):
+        order = natural_lengths.bench_order(rows, seed)[:sent]
         ref = {
             "seed": str(seed),  # saved by --metadata, as a string
             "tokenizer_mode": "slow",
@@ -88,10 +88,19 @@ class NaturalLengthsTest(unittest.TestCase):
 
     def test_reference_lengths_follow_the_prompts(self):
         order, ref = self.reference(self.ROWS)
-        rows = natural_lengths.attach_reference_lengths(self.ROWS, ref, cap=2048)
+        rows = natural_lengths.attach_reference_lengths(self.ROWS, ref, cap=2048, needed=12)
         by_prompt = {r["prompt"]: r["output_tokens"] for r in rows}
         for i, row in enumerate(order):
             self.assertEqual(by_prompt[row["prompt"]], 10 * (i + 1))
+
+    def test_reference_covering_a_prefix(self):
+        # Lower rates send prefixes of one order; a reference that sent 8 covers them.
+        order, ref = self.reference(self.ROWS, sent=8)
+        rows = natural_lengths.attach_reference_lengths(self.ROWS, ref, cap=2048, needed=8)
+        known = {r["prompt"] for r in rows if "output_tokens" in r}
+        self.assertEqual(known, {r["prompt"] for r in order})
+        with self.assertRaises(SystemExit):
+            natural_lengths.attach_reference_lengths(self.ROWS, ref, cap=2048, needed=9)
 
     def test_reference_must_match(self):
         bad = [
@@ -103,10 +112,10 @@ class NaturalLengthsTest(unittest.TestCase):
         for override in bad:
             _, ref = self.reference(self.ROWS, **override)
             with self.assertRaises(SystemExit, msg=str(override)):
-                natural_lengths.attach_reference_lengths(self.ROWS, ref, cap=2048)
+                natural_lengths.attach_reference_lengths(self.ROWS, ref, cap=2048, needed=12)
         _, ref = self.reference(self.ROWS)
         with self.assertRaises(SystemExit):
-            natural_lengths.attach_reference_lengths(self.ROWS, ref, cap=50)
+            natural_lengths.attach_reference_lengths(self.ROWS, ref, cap=50, needed=12)
 
     def test_options_and_classes(self):
         with contextlib.redirect_stderr(io.StringIO()), self.assertRaises(SystemExit):

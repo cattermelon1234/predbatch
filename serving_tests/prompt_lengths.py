@@ -66,7 +66,7 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser.add_argument("--long-min", type=int, default=384, help="varied: long is at least")
     parser.add_argument("--long-frac", type=float, default=0.2, help="varied: share of long")
     parser.add_argument("--out", type=Path, default=Path("runs/prompt-lengths"))
-    common.add_poisson_args(parser, rates=[1.0, 2.0, 2.5], n=300)
+    common.add_poisson_args(parser, rates=[0.5, 1.0, 1.5, 2.0, 2.25, 2.5], duration=150)
     common.add_server_args(parser)
     args = parser.parse_args(argv)
     common.check_server_args(parser, args)
@@ -106,10 +106,11 @@ def select_prompts(rows: list[dict], args: argparse.Namespace) -> list[dict]:
         if cls is not None:
             pools.setdefault(cls, []).append(row)
     if args.prompts == "uniform":
-        need = {"uniform": args.num_prompts}
+        need = {"uniform": common.max_requests(args)}
     else:
-        n_long = round(args.num_prompts * args.long_frac)
-        need = {"short": args.num_prompts - n_long, "long": n_long}
+        n = common.max_requests(args)
+        n_long = round(n * args.long_frac)
+        need = {"short": n - n_long, "long": n_long}
     rng = random.Random(args.seed)
     chosen = []
     for cls, n in need.items():

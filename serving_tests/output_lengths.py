@@ -60,7 +60,7 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     )
     common.add_mix_args(parser, short=64, long=1024, frac=0.2)
     parser.add_argument("--out", type=Path, default=Path("runs/output-lengths"))
-    common.add_poisson_args(parser, rates=[1.5, 2.0, 2.5], n=300)
+    common.add_poisson_args(parser, rates=[0.5, 1.0, 1.5, 2.0, 2.25, 2.5], duration=180)
     common.add_server_args(parser)
     args = parser.parse_args(argv)
     common.check_server_args(parser, args)
