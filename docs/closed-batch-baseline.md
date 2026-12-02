@@ -66,12 +66,17 @@ The script:
    turns the timer on.
 3. Sends all N at once (`--request-rate inf --max-concurrency N`).
 4. Checks that preemptions are 0, then writes the timing summary and plots.
+5. Writes `<name>.summary.json`, which combines client latency (TTFT, TPOT,
+   ITL and end-to-end; mean, p50 and p99) with engine overhead per executed
+   step (wall, scheduler and all-CPU time, and their share of wall time). It
+   prints both, and rebuilds `summary.csv` with one row per run in `--out`.
 
 ## What was added
 
 | File | What it does |
 |---|---|
 | `serving_tests/closed_batch.py` | Runs one configuration end to end |
+| `serving_tests/common.py` | Server, client, latency-summary and provenance helpers shared with [`poisson.py`](poisson-load.md) |
 | `third_party/vllm/vllm/v1/engine/step_timing.py` | Per-step timer |
 | `third_party/vllm/vllm/v1/engine/core.py` | Turns the timer on and closes it at shutdown |
 | `serving_tests/summarize_step_timing.py` | Summarizes the timer output |

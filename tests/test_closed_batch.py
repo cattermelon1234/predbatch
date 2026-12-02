@@ -5,13 +5,15 @@ import unittest
 from pathlib import Path
 
 from serving_tests.closed_batch import (
-    LEASE_SCHEDULER,
     bench_command,
+    csv_row,
     parse_args,
     run_name,
     select_prompts,
     server_command,
+    summarize,
 )
+from serving_tests.common import LEASE_SCHEDULER
 
 
 class ClosedBatchTest(unittest.TestCase):
@@ -48,6 +50,40 @@ class ClosedBatchTest(unittest.TestCase):
         self.assertEqual(cmd[cmd.index("--request-rate") + 1], "inf")
         self.assertEqual(cmd[cmd.index("--max-concurrency") + 1], "16")
         self.assertIn("scheduler=closed-batch-sync-lease-mlp", cmd)
+
+    def test_summary_has_latency_and_overhead(self):
+        result = {
+            "input_lens": [50, 60],
+            "output_lens": [11, 11],
+            "ttfts": [0.05, 0.07],
+            "latencies": [0.25, 0.27],
+            "itls": [[0.02] * 10, [0.02] * 10],
+            "duration": 0.3,
+            "request_throughput": 6.7,
+            "output_throughput": 73.0,
+        }
+        steps = {
+            "executed_steps": 12,
+            "wall_ms_per_executed_step": 23.1,
+            "scheduler_ms_per_executed_step": 0.23,
+            "scheduler_share": 0.01,
+            "cpu_ms_per_executed_step": 1.3,
+            "cpu_share": 0.06,
+            "wait_share": 0.94,
+            "phases": {"schedule_ms": {"p50_ms": 0.1, "p99_ms": 0.2}},
+        }
+        summary = summarize(result, steps)
+        self.assertAlmostEqual(summary["all"]["ttft_p50_ms"], 60.0)
+        self.assertAlmostEqual(summary["all"]["tpot_p50_ms"], 20.0)
+        self.assertEqual(summary["overhead"]["scheduler_ms_per_executed_step"], 0.23)
+        self.assertEqual(summary["overhead"]["schedule_p99_ms"], 0.2)
+        self.assertNotIn("update_p50_ms", summary["overhead"])
+
+        record = {"n": 2, "cap": 11, "scheduler": "sync", "preemptions": "0", "summary": summary}
+        row = csv_row("closed-n2-cap11-sync", record)
+        self.assertEqual(row["requests"], 2)
+        self.assertEqual(row["scheduler_share"], 0.01)
+        self.assertEqual(summarize(result, {})["overhead"], {})
 
     def test_kv_check(self):
         rows = [{"input_tokens": 100}] * 4

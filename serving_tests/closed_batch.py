@@ -23,18 +23,15 @@ import hashlib
 import json
 import math
 import os
-import shutil
-import subprocess
 import sys
-import tempfile
-import time
-import urllib.request
 from pathlib import Path
 
-PROJECT_ROOT = Path(__file__).resolve().parent.parent
-HERE = Path(__file__).resolve().parent
-LEASE_SCHEDULER = "vllm.v1.core.sched.length_aware_scheduler.LengthAwareScheduler"
-MAX_MODEL_LEN = 4096
+# Run as a file, so make `serving_tests` importable. Appended, not prepended:
+# the repo root holds an untracked vllm/ clone that must not shadow vLLM.
+sys.path.append(str(Path(__file__).resolve().parent.parent))
+from serving_tests import common  # noqa: E402
+from serving_tests.common import MAX_MODEL_LEN, mode_label  # noqa: E402
+
 BLOCK = 16
 
 EXAMPLES = """\
@@ -56,22 +53,6 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser.add_argument("--n", type=int, default=16, help="batch size and --max-num-seqs")
     parser.add_argument("--cap", type=int, default=512, help="output tokens per request")
     parser.add_argument(
-        "--sync", action="store_true", help="--no-async-scheduling (default: async)"
-    )
-    parser.add_argument(
-        "--sched",
-        choices=["fcfs", "lease-mlp"],
-        default="fcfs",
-        help="lease-mlp: the fork's LengthAwareScheduler with the MLP predictor (needs --sync)",
-    )
-    parser.add_argument("--lease-iters", type=int, default=8, help="lease length for lease-mlp")
-    parser.add_argument(
-        "--predictor",
-        type=Path,
-        default=Path("models/vicuna-length-predictor/mlp128.safetensors"),
-        help="MLP checkpoint for lease-mlp",
-    )
-    parser.add_argument(
         "--kv-tokens",
         type=int,
         default=14080,
@@ -82,34 +63,17 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
         action="store_true",
         help="run even if the worst case could overflow the KV cache",
     )
-    parser.add_argument(
-        "--model-dir", type=Path, help="default: runs/vicuna-baseline/model-path.txt"
-    )
     # The current docs use data/vicuna13b-test-any-turn.jsonl; pass --dataset to use it.
     parser.add_argument("--dataset", type=Path, default=Path("data/vicuna13b-test.jsonl"))
     parser.add_argument("--out", type=Path, default=Path("runs/closed-batch"))
-    parser.add_argument("--port", type=int, default=8000)
-    parser.add_argument("--tag", default="", help="suffix for output names")
-    parser.add_argument(
-        "--step-timing-hook",
-        action="store_true",
-        help="attach the step timer to an unmodified vLLM",
-    )
+    common.add_server_args(parser)
     args = parser.parse_args(argv)
-    if args.sched == "lease-mlp" and not args.sync:
-        parser.error("--sched lease-mlp needs --sync (the lease scheduler is sync-only)")
+    common.check_server_args(parser, args)
     return args
 
 
-def mode_label(args: argparse.Namespace) -> str:
-    """'async' or 'sync', plus '-lease-mlp' for the lease scheduler."""
-    mode = "sync" if args.sync else "async"
-    return mode if args.sched == "fcfs" else f"{mode}-{args.sched}"
-
-
 def run_name(args: argparse.Namespace) -> str:
-    tag = f"-{args.tag}" if args.tag else ""
-    return f"closed-n{args.n}-cap{args.cap}-{mode_label(args)}{tag}"
+    return f"closed-n{args.n}-cap{args.cap}-{mode_label(args)}{common.tag_suffix(args)}"
 
 
 def select_prompts(rows: list[dict], n: int, cap: int, kv_tokens: int, allow_preempt: bool):
@@ -131,241 +95,169 @@ def select_prompts(rows: list[dict], n: int, cap: int, kv_tokens: int, allow_pre
     return rows
 
 
-def server_command(args: argparse.Namespace, model_dir: Path) -> list[str]:
-    cmd = [
-        "vllm", "serve", str(model_dir),
-        "--served-model-name", "vicuna-13b",
-        "--host", "127.0.0.1", "--port", str(args.port),
-        "--dtype", "float16",
-        "--tensor-parallel-size", "1",
-        "--max-model-len", str(MAX_MODEL_LEN),
-        "--gpu-memory-utilization", "0.90",
-        "--max-num-seqs", str(args.n),
-        "--max-num-batched-tokens", "2048",
-        "--enable-chunked-prefill",
-        "--enable-prefix-caching",
-        "--scheduling-policy", "fcfs",
-        "--generation-config", "vllm",
-    ]  # fmt: skip
-    if args.sync:
-        cmd.append("--no-async-scheduling")
-    if args.sched == "lease-mlp":
-        config = {
-            "length_aware_scheduler": {
-                "lease_iterations": args.lease_iters,
-                "predictor_checkpoint": str(args.predictor.resolve()),
-            }
-        }
-        cmd += ["--scheduler-cls", LEASE_SCHEDULER, "--additional-config", json.dumps(config)]
-    return cmd
-
-
 def bench_command(
     args: argparse.Namespace, model_dir: Path, subset: Path, out: Path, name: str, version: str
 ) -> list[str]:
     # request-rate inf + max-concurrency N + num-prompts N: all N are sent at
     # once and nothing else is sent while they run. Warmups are cache-salted by
     # the client and finish before the measured burst starts.
-    return [
-        "vllm", "bench", "serve",
-        "--backend", "vllm",
-        "--base-url", f"http://127.0.0.1:{args.port}",
-        "--endpoint", "/v1/completions",
-        "--model", str(model_dir),
-        "--served-model-name", "vicuna-13b",
-        "--tokenizer", str(model_dir),
-        "--dataset-name", "custom",
-        "--dataset-path", str(subset),
-        "--skip-chat-template",
+    metadata = [
+        f"output_cap={args.cap}",
+        f"scheduler=closed-batch-{mode_label(args)}",
+        f"batch_size={args.n}",
+        f"dataset={args.dataset}",
+        f"vllm_version={version}",
+    ]
+    return common.bench_command(args, model_dir, subset, out, name, metadata) + [
         "--custom-output-len", str(args.cap),
         "--num-prompts", str(args.n), "--no-oversample", "--seed", "42",
-        "--request-rate", "inf", "--max-concurrency", str(args.n), "--temperature", "0",
-        "--num-warmups", "20",
-        "--percentile-metrics", "ttft,tpot,itl,e2el",
-        "--metric-percentiles", "50,95,99",
-        "--metadata", f"output_cap={args.cap}", f"scheduler=closed-batch-{mode_label(args)}",
-        f"batch_size={args.n}", f"dataset={args.dataset}", f"vllm_version={version}",
-        "cache_protocol=fresh_server",
-        "--save-result", "--save-detailed",
-        "--result-dir", str(out), "--result-filename", f"{name}.json",
+        "--request-rate", "inf", "--max-concurrency", str(args.n),
     ]  # fmt: skip
 
 
-def run_tee(cmd: list[str], log: Path) -> None:
-    """Run cmd, echoing its output to the console and to log."""
-    with (
-        log.open("w") as f,
-        subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True) as proc,
-    ):
-        assert proc.stdout is not None
-        for line in proc.stdout:
-            sys.stdout.write(line)
-            f.write(line)
-    if proc.returncode:
-        raise SystemExit(f"{' '.join(cmd[:3])} failed (exit {proc.returncode}); see {log}")
+def server_command(args: argparse.Namespace, model_dir: Path) -> list[str]:
+    return common.server_command(args, model_dir, max_num_seqs=args.n)
 
 
-def capture(cmd: list[str], **kwargs) -> str:
-    result = subprocess.run(cmd, capture_output=True, text=True, **kwargs)
-    return result.stdout + result.stderr
+# From summarize_step_timing.py: per executed step, and as a share of wall time.
+OVERHEAD_KEYS = (
+    "executed_steps",
+    "wall_ms_per_executed_step",
+    "scheduler_ms_per_executed_step",
+    "scheduler_share",
+    "cpu_ms_per_executed_step",
+    "cpu_share",
+    "wait_share",
+)
 
 
-def record_environment(out: Path, name: str, dataset: Path) -> str:
-    """Write provenance files and return the serving vLLM's version."""
-    digest = hashlib.sha256(dataset.read_bytes()).hexdigest()
-    (out / "dataset.sha256").write_text(f"{digest}  {dataset}\n")
-    (out / f"{name}.repo.txt").write_text(
-        capture(["git", "rev-parse", "HEAD"])
-        + capture(["git", "status", "--short", "--", "third_party/vllm"])
+def summarize(result: dict, steps_summary: dict) -> dict:
+    """Client latency (TTFT, TPOT, ITL, end to end) plus engine overhead."""
+    requests, failed = common.request_records(result)
+    summary = common.run_summary(result, requests, failed)
+    overhead = {k: steps_summary[k] for k in OVERHEAD_KEYS if k in steps_summary}
+    for phase in ("schedule", "update"):
+        stats = steps_summary.get("phases", {}).get(f"{phase}_ms")
+        if stats:
+            overhead[f"{phase}_p50_ms"] = stats["p50_ms"]
+            overhead[f"{phase}_p99_ms"] = stats["p99_ms"]
+    summary["overhead"] = overhead
+    return summary
+
+
+CSV_FIELDS = [
+    "run",
+    "n",
+    "cap",
+    "scheduler",
+    "preemptions",
+    "requests",
+    "ttft_p50_ms",
+    "ttft_p99_ms",
+    "tpot_p50_ms",
+    "tpot_p99_ms",
+    "itl_p50_ms",
+    "itl_p99_ms",
+    "e2el_p50_ms",
+    "e2el_p99_ms",
+    "output_throughput",
+    *OVERHEAD_KEYS,
+    "schedule_p50_ms",
+    "update_p50_ms",
+]
+
+
+def csv_row(run: str, record: dict) -> dict:
+    summary = record["summary"]
+    return {
+        "run": run,
+        **{k: record[k] for k in ("n", "cap", "scheduler", "preemptions")},
+        **summary["all"],
+        "output_throughput": summary["output_throughput"],
+        **summary["overhead"],
+    }
+
+
+def print_table(run: str, record: dict) -> None:
+    row = csv_row(run, record)
+    nan = float("nan")
+    print(f"\n== {run}  ({row['requests']} requests, preemptions {row['preemptions']})")
+    print(
+        f"   TTFT p50/p99 {row['ttft_p50_ms']:.1f} / {row['ttft_p99_ms']:.1f} ms   "
+        f"TPOT p50/p99 {row['tpot_p50_ms']:.2f} / {row['tpot_p99_ms']:.2f} ms   "
+        f"ITL p99 {row['itl_p99_ms']:.1f} ms"
     )
-    try:
-        freeze = subprocess.run(["uv", "pip", "freeze"], capture_output=True, text=True)
-        packages = freeze.stdout if freeze.returncode == 0 else None
-    except FileNotFoundError:
-        packages = None
-    if packages is None:
-        packages = capture([sys.executable, "-m", "pip", "freeze"])
-    (out / f"{name}.environment.txt").write_text(packages)
-    (out / f"{name}.nvidia-smi.txt").write_text(capture(["nvidia-smi"]))
-
-    # Which vLLM is serving. Run outside the repo: predbatch/vllm shadows imports here.
-    vllm_bin = shutil.which("vllm")
-    if vllm_bin is None:
-        raise SystemExit("vllm is not on PATH; activate the serving venv")
-    tmp = tempfile.gettempdir()
-    version = subprocess.run(
-        ["vllm", "--version"], capture_output=True, text=True, cwd=tmp, check=True
-    ).stdout.strip()
-    location = capture([sys.executable, "-c", "import vllm; print(vllm.__file__)"], cwd=tmp)
-    (out / f"{name}.vllm.txt").write_text(f"{vllm_bin}\n{version}\n{location}")
-    return version.splitlines()[-1] if version else "unknown"
-
-
-def require_fork(out: Path, name: str) -> None:
-    check = subprocess.run(
-        [sys.executable, "-c", f"import {LEASE_SCHEDULER.rsplit('.', 1)[0]}"],
-        capture_output=True,
-        cwd=tempfile.gettempdir(),
+    print(
+        f"   per step: wall {row.get('wall_ms_per_executed_step', nan):.2f} ms, "
+        f"scheduler {row.get('scheduler_ms_per_executed_step', nan):.3f} ms "
+        f"({row.get('scheduler_share', nan):.1%}), "
+        f"all CPU {row.get('cpu_ms_per_executed_step', nan):.2f} ms "
+        f"({row.get('cpu_share', nan):.1%})"
     )
-    if check.returncode:
-        raise SystemExit(
-            "--sched lease-mlp needs the fork (third_party/vllm) in the active venv; "
-            f"see {out / f'{name}.vllm.txt'}"
-        )
 
 
-def wait_healthy(server: subprocess.Popen, port: int, log: Path) -> None:
-    while True:
-        try:
-            with urllib.request.urlopen(f"http://127.0.0.1:{port}/health", timeout=5):
-                return
-        except OSError:
-            pass
-        if server.poll() is not None:
-            raise SystemExit(f"server died; see {log}")
-        time.sleep(5)
-
-
-def count_preemptions(port: int) -> str:
-    try:
-        with urllib.request.urlopen(f"http://127.0.0.1:{port}/metrics", timeout=10) as resp:
-            text = resp.read().decode()
-    except OSError:
-        return "unknown"
-    values = [
-        float(line.split()[1])
-        for line in text.splitlines()
-        if line.startswith("vllm:num_preemptions_total")
+def write_summary_csv(out: Path) -> Path:
+    """Rebuild OUT/summary.csv from every run's summary JSON."""
+    rows = [
+        csv_row(path.name.removesuffix(".summary.json"), json.loads(path.read_text()))
+        for path in sorted(out.glob("*.summary.json"))
     ]
-    if not values:
-        return "unknown"
-    total = sum(values)
-    return str(int(total)) if total.is_integer() else str(total)
-
-
-def stop(server: subprocess.Popen) -> None:
-    if server.poll() is None:
-        server.terminate()
-        try:
-            server.wait(timeout=60)
-        except subprocess.TimeoutExpired:
-            server.kill()
-            server.wait()
+    return common.write_csv(out / "summary.csv", CSV_FIELDS, rows)
 
 
 def main(argv: list[str] | None = None) -> int:
     args = parse_args(argv)
-    os.chdir(PROJECT_ROOT)
-    if args.sched == "lease-mlp" and not args.predictor.is_file():
-        raise SystemExit(f"Missing predictor checkpoint: {args.predictor}")
-    model_dir = args.model_dir or Path(
-        Path("runs/vicuna-baseline/model-path.txt").read_text().strip()
-    )
+    os.chdir(common.PROJECT_ROOT)
+    common.require_fork(args)
+    model_dir = common.resolve_model_dir(args)
     name = run_name(args)
     out = args.out
     out.mkdir(parents=True, exist_ok=True)
 
-    version = record_environment(out, name, args.dataset)
-    if args.sched == "lease-mlp":
-        require_fork(out, name)
+    digest = hashlib.sha256(args.dataset.read_bytes()).hexdigest()
+    (out / "dataset.sha256").write_text(f"{digest}  {args.dataset}\n")
+    version = common.record_environment(out, name)
 
     rows = [json.loads(line) for line in args.dataset.open() if line.strip()]
     rows = select_prompts(rows, args.n, args.cap, args.kv_tokens, args.allow_preempt)
     subset = out / f"{name}.prompts.jsonl"
     subset.write_text("".join(json.dumps(r) + "\n" for r in rows))
 
-    # Per-step engine timing (third_party/vllm/vllm/v1/engine/step_timing.py).
-    steps = out / f"{name}.steps.jsonl"
-    steps.unlink(missing_ok=True)
-    env = dict(os.environ, VLLM_STEP_TIMING_PATH=str(steps.resolve()))
-    if args.step_timing_hook:
-        hook = str(HERE / "step_timing_hook")
-        env["PYTHONPATH"] = os.pathsep.join(filter(None, [hook, env.get("PYTHONPATH")]))
-
-    print(f"=== {name} ===", flush=True)
-    server_log = out / f"{name}.server.log"
-    with server_log.open("w") as log:
-        server = subprocess.Popen(
-            server_command(args, model_dir), stdout=log, stderr=subprocess.STDOUT, env=env
-        )
-    try:
-        wait_healthy(server, args.port, server_log)
-        run_tee(
+    with common.running_server(args, model_dir, args.n, out, name) as steps:
+        common.run_tee(
             bench_command(args, model_dir, subset, out, name, version),
             out / f"{name}.bench.log",
         )
         # Check that the batch was never preempted.
-        preempt = count_preemptions(args.port)
-        print(f"preemptions: {preempt}")
-        (out / f"{name}.preemptions.txt").write_text(f"preemptions: {preempt}\n")
-        if preempt != "0":
-            print(
-                f"WARNING: preemptions={preempt}; not a verified clean closed batch",
-                file=sys.stderr,
-            )
-    finally:
-        stop(server)
+        preempt = common.record_preemptions(args.port, out, name, expect_zero=True)
 
-    run_tee(
+    steps_json = out / f"{name}.steps-summary.json"
+    common.run_tee(
         [
             sys.executable,
-            str(HERE / "summarize_step_timing.py"),
+            str(common.HERE / "summarize_step_timing.py"),
             str(steps),
             "--json",
-            str(out / f"{name}.steps-summary.json"),
+            str(steps_json),
         ],
         out / f"{name}.steps-summary.txt",
     )
-    subprocess.run(
-        [
-            sys.executable,
-            "scripts/plot_vllm_results.py",
-            str(out / f"{name}.json"),
-            "--output",
-            str(out / "plots" / name),
-        ],
-        check=True,
-    )
+    # One entry, keyed by the steps file name; empty if no step executed.
+    steps_summary = next(iter(json.loads(steps_json.read_text()).values()), {})
+    record = {
+        "n": args.n,
+        "cap": args.cap,
+        "scheduler": mode_label(args),
+        "tag": args.tag,
+        "preemptions": preempt,
+        "vllm_version": version,
+        "dataset": str(args.dataset),
+        "summary": summarize(json.loads((out / f"{name}.json").read_text()), steps_summary),
+    }
+    (out / f"{name}.summary.json").write_text(json.dumps(record, indent=2) + "\n")
+    print_table(name, record)
+    print(f"\nwrote {write_summary_csv(out)}")
+    common.plot(out / f"{name}.json", out / "plots" / name)
     return 0
 
 
