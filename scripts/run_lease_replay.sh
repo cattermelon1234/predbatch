@@ -37,6 +37,9 @@ fi
 [[ "$BASELINE" = /* ]] || BASELINE="$PROJECT_ROOT/$BASELINE"
 [[ "$OUT" = /* ]] || OUT="$PROJECT_ROOT/$OUT"
 CAP=2048
+# Smaller NUM_PROMPTS gives a quick check; compare only runs with matching values.
+NUM_PROMPTS="${NUM_PROMPTS:-200}"
+REQUEST_RATE="${REQUEST_RATE:-2}"
 LEASE_ITERS="${LEASE_ITERS:-8}"
 ORACLE_SEED="${ORACLE_SEED:-6800}"
 ORACLE_FILE="$OUT/oracle-lengths.json"
@@ -106,16 +109,16 @@ nvidia-smi > "$OUT/nvidia-smi.txt"
 
 for name in "${CONFIGS[@]}"; do
   if [[ "${REPLAY_RESUME:-0}" = 1 && -f "$OUT/$name.json" ]] &&
-     python - "$OUT/$name.json" "$name" <<'PY_RESUME'
+     python - "$OUT/$name.json" "$name" "$NUM_PROMPTS" "$REQUEST_RATE" <<'PY_RESUME'
 import json
 import sys
 try:
     with open(sys.argv[1]) as file:
         result = json.load(file)
     complete = (
-        result["scheduler"] == sys.argv[2] and result["completed"] == 200
+        result["scheduler"] == sys.argv[2] and result["completed"] == int(sys.argv[3])
         and result.get("failed", 0) == 0 and result["duration"] > 0
-        and result["request_rate"] == 2.0 and int(result["output_cap"]) == 2048
+        and result["request_rate"] == float(sys.argv[4]) and int(result["output_cap"]) == 2048
     )
 except (OSError, ValueError, KeyError, TypeError):
     complete = False
@@ -228,8 +231,8 @@ PY
     --dataset-path "$DATASET" \
     --skip-chat-template \
     --custom-output-len "$CAP" \
-    --num-prompts 200 --no-oversample --seed 42 \
-    --request-rate 2 --burstiness 1 --temperature 0 \
+    --num-prompts "$NUM_PROMPTS" --no-oversample --seed 42 \
+    --request-rate "$REQUEST_RATE" --burstiness 1 --temperature 0 \
     --num-warmups 20 \
     --percentile-metrics ttft,tpot,itl,e2el \
     --metric-percentiles 50,95,99 \
