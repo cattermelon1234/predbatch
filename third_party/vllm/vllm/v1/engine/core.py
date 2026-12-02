@@ -274,6 +274,10 @@ class EngineCore:
         self.step_fn = (
             self.step if self.batch_queue is None else self.step_with_batch_queue
         )
+        if os.getenv("PREDBATCH_PROFILE_DECODE_STEPS") == "1":
+            from vllm.v1.engine.decode_step_profile import install_decode_step_profile
+
+            install_decode_step_profile(self)
         scheduler_config = vllm_config.scheduler_config
         self.async_scheduling = scheduler_config.async_scheduling
         self.prefill_schedule_interval = scheduler_config.prefill_schedule_interval

@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
 # SPDX-FileCopyrightText: Copyright contributors to the vLLM project
-"""Shortest predicted remaining output scheduling with decode service leases."""
+"""Length-aware decode service leases with optional priority bonuses."""
 
 import json
 import math
@@ -31,6 +31,10 @@ class LengthAwareScheduler(Scheduler):
                 "LengthAwareScheduler requires length_aware_scheduler config"
             )
         self.lease_iterations = config.lease_iterations
+        self.starvation_interval_ns = config.starvation_interval_ms * 1_000_000
+        self.early_token_bonus = config.early_token_bonus
+        self.track_wait_time = bool(self.starvation_interval_ns)
+        self.unscheduled_since_ns: dict[str, int] = {}
         self.length_prediction_config = config
         self.oracle_lengths = (
             load_oracle_lengths(config.oracle_length_file)
@@ -71,11 +75,15 @@ class LengthAwareScheduler(Scheduler):
             length, key, config.oracle_accuracy, config.oracle_seed
         )
 
-    @staticmethod
-    def _score(request: Request) -> tuple[int, float, str]:
+    def _score(self, request: Request, now_ns: int) -> tuple[int, float, str]:
         total = request.predicted_total_output_tokens
-        remaining = max(1, (total or request.max_tokens) - request.num_output_tokens)
-        return remaining, request.arrival_time, request.request_id
+        score = max(1, (total or request.max_tokens) - request.num_output_tokens)
+        if self.starvation_interval_ns:
+            unscheduled_since_ns = self.unscheduled_since_ns[request.request_id]
+            score -= (now_ns - unscheduled_since_ns) // self.starvation_interval_ns
+        if request.num_output_tokens < 2:
+            score -= self.early_token_bonus
+        return score, request.arrival_time, request.request_id
 
     def add_request(self, request: Request) -> None:
         if request.resumable or request.mm_features or request.lora_request:
@@ -85,8 +93,11 @@ class LengthAwareScheduler(Scheduler):
             if self.length_prediction_config.oracle_timing == "arrival":
                 request.predicted_total_output_tokens = estimate
         super().add_request(request)
+        if self.track_wait_time:
+            self.unscheduled_since_ns[request.request_id] = time.monotonic_ns()
 
     def _free_request(self, request: Request, delay_free_blocks: bool = False):
+        self.unscheduled_since_ns.pop(request.request_id, None)
         raw = self.raw_predictions.pop(request.request_id, None)
         if self.prediction_log is not None and request.prompt_token_ids is not None:
             reason = request.get_finished_reason()
@@ -107,13 +118,14 @@ class LengthAwareScheduler(Scheduler):
         super()._preempt_request(request, timestamp, drop_stale_output)
 
     def schedule(self, throttle_prefills: bool = False) -> SchedulerOutput:
+        now_ns = time.monotonic_ns() if self.starvation_interval_ns else 0
         if self.pause_state == PauseState.UNPAUSED:
-            self._reconsider_membership()
+            self._reconsider_membership(now_ns)
         # The base FCFS allocator evicts from the tail under memory pressure.
         self.running.sort(
             key=lambda r: (
                 r.lease_decode_steps >= self.lease_iterations,
-                self._score(r),
+                self._score(r, now_ns),
             )
         )
         decode_ids = {
@@ -125,7 +137,7 @@ class LengthAwareScheduler(Scheduler):
         self._lease_decode_ids = decode_ids.intersection(output.num_scheduled_tokens)
         return output
 
-    def _reconsider_membership(self) -> None:
+    def _reconsider_membership(self, now_ns: int) -> None:
         expired = [
             r for r in self.running if r.lease_decode_steps >= self.lease_iterations
         ]
@@ -138,7 +150,7 @@ class LengthAwareScheduler(Scheduler):
         probe = min(unseen, key=lambda r: r.arrival_time) if unseen else None
         known = sorted(
             (r for r in candidates if r.predicted_total_output_tokens is not None),
-            key=self._score,
+            key=lambda r: self._score(r, now_ns),
         )
         full = len(self.running) >= min(
             self.max_num_active_reqs, self.max_num_running_reqs
@@ -149,10 +161,10 @@ class LengthAwareScheduler(Scheduler):
                 break
             if not expired:
                 break
-            victim = max(expired, key=self._score)
+            victim = max(expired, key=lambda r: self._score(r, now_ns))
             if (
                 candidate is not probe
-                and self._score(candidate)[0] >= self._score(victim)[0]
+                and self._score(candidate, now_ns)[0] >= self._score(victim, now_ns)[0]
             ):
                 continue
             self.running.remove(victim)
@@ -171,7 +183,7 @@ class LengthAwareScheduler(Scheduler):
                 r.predicted_total_output_tokens is not None,
                 (0, r.arrival_time, r.request_id)
                 if r.predicted_total_output_tokens is None
-                else self._score(r),
+                else self._score(r, now_ns),
             )
         )
         for request in selected + remaining:
@@ -203,4 +215,10 @@ class LengthAwareScheduler(Scheduler):
                 request.predicted_total_output_tokens = self._oracle_estimate(request)
             if request is not None and req_id in decode_ids and tokens:
                 request.lease_decode_steps += 1
-        return super().update_from_output(scheduler_output, model_runner_output)
+        outputs = super().update_from_output(scheduler_output, model_runner_output)
+        if self.track_wait_time:
+            now_ns = time.monotonic_ns()
+            for request_id in scheduler_output.num_scheduled_tokens:
+                if request_id in self.unscheduled_since_ns:
+                    self.unscheduled_since_ns[request_id] = now_ns
+        return outputs

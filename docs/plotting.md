@@ -72,6 +72,27 @@ python scripts/plot_vllm_results.py \
   --output runs/vicuna-baseline/tables --summary-only
 ```
 
+## Decode step tradeoff
+
+For the unprofiled multi-step replay, save the arm and arrival seed using
+`--metadata decode_arm=ARM replay_seed=SEED`. Use `stock`,
+`fixed-{1,2,4,8,16}`, or `adaptive-{conservative,agreed,aggressive}` as the
+arm. Supply completed result JSONs from matched replays.
+
+```bash
+python scripts/plot_vllm_results.py runs/decode-step-benchmark/*.json \
+  --decode-tradeoff --output runs/decode-step-benchmark/plots
+```
+
+Each offered rate gets two panels with p95 TTFT on the vertical axis. One uses
+achieved output tokens/s on the horizontal axis. The other uses p95 TPOT. The
+dashed line connects observed, undominated stock and fixed-arm points. Lower
+TTFT is better in both panels. Higher output throughput and lower TPOT are
+better in their respective panels. Each point averages per-replay metrics if
+multiple matched seeds were supplied. The output includes the numeric
+`decode_tradeoff_points.csv` table. The chart uses the benchmark JSON's
+measurement window and retains any drain included in that window.
+
 ## vLLM's built-in plots
 
 For future benchmark runs, you can also add these flags to the existing `vllm bench serve` command:
