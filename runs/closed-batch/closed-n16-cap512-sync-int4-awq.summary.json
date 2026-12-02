@@ -1,0 +1,50 @@
+{
+  "n": 16,
+  "cap": 512,
+  "scheduler": "sync",
+  "tag": "int4-awq",
+  "preemptions": "0",
+  "vllm_version": "0.0.0+predbatch",
+  "model": "/home/keyao/hf-home/hub/models--TheBloke--vicuna-13B-v1.5-AWQ/snapshots/ba797e56e4d65473c7fb01cded6bdb79a85dfa68",
+  "tokenizer": "/home/keyao/hf-home/hub/models--TheBloke--vicuna-13B-v1.5-AWQ/snapshots/ba797e56e4d65473c7fb01cded6bdb79a85dfa68",
+  "dataset": "data/vicuna13b-test.jsonl",
+  "summary": {
+    "completed": 16,
+    "failed": 0,
+    "duration_s": 5.638159461988835,
+    "request_throughput": 2.8378055122187114,
+    "output_throughput": 633.5400806028274,
+    "all": {
+      "requests": 16,
+      "ttft_mean_ms": 402.0468512480875,
+      "ttft_p50_ms": 412.9150774970185,
+      "ttft_p99_ms": 462.2940707442467,
+      "tpot_mean_ms": 11.39707224673482,
+      "tpot_p50_ms": 11.190675965437334,
+      "tpot_p99_ms": 13.243193378212075,
+      "itl_mean_ms": 10.899708368966566,
+      "itl_p50_ms": 10.94823150197044,
+      "itl_p99_ms": 11.729904997628182,
+      "e2el_mean_ms": 2824.507036250907,
+      "e2el_p50_ms": 3113.3223280048696,
+      "e2el_p99_ms": 5633.691320800426,
+      "norm_mean_ms": 16.77574204577104,
+      "norm_p50_ms": 13.00286665990528,
+      "norm_p99_ms": 33.65349855546319,
+      "e2el_max_ms": 5637.2304760006955
+    },
+    "overhead": {
+      "executed_steps": 512,
+      "wall_ms_per_executed_step": 10.94664193749395,
+      "scheduler_ms_per_executed_step": 0.18345180677670214,
+      "scheduler_share": 0.016758729099227335,
+      "cpu_ms_per_executed_step": 1.096094619157384,
+      "cpu_share": 0.10013067253100601,
+      "wait_share": 0.8980811681386868,
+      "schedule_p50_ms": 0.12140299804741517,
+      "schedule_p99_ms": 0.22754159886972047,
+      "update_p50_ms": 0.06408899207599461,
+      "update_p99_ms": 0.13649150307173827
+    }
+  }
+}

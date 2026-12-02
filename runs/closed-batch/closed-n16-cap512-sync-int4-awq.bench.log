@@ -1,0 +1,70 @@
+Namespace(subparser='bench', bench_type='serve', dispatch_function=<function BenchmarkServingSubcommand.cmd at 0x73c33e53b7e0>, trust_remote_code=False, seed=42, num_prompts=16, dataset_name='custom', no_stream=False, dataset_path='runs/closed-batch/closed-n16-cap512-sync-int4-awq.prompts.jsonl', no_oversample=True, skip_chat_template=True, enable_multimodal_chat=False, disable_shuffle=False, custom_output_len=512, custom_ensure_client_side_data=False, spec_bench_output_len=256, spec_bench_category=None, sharegpt_output_len=None, timed_trace_chunk_hash_size=16, timed_trace_sec_multiplier=1, timed_trace_label_timestamp='timestamp', timed_trace_label_input_length='input_length', timed_trace_label_output_length='output_length', timed_trace_label_hash_ids='hash_ids', blazedit_min_distance=0.0, blazedit_max_distance=1.0, asr_max_audio_len_sec=inf, asr_min_audio_len_sec=0.0, random_input_len=1024, random_output_len=128, random_range_ratio='0.0', random_prefix_len=0, random_batch_size=1, no_reranker=False, random_mm_base_items_per_request=1, random_mm_num_mm_items_range_ratio=0.0, random_mm_limit_mm_per_prompt={'image': 255, 'video': 1}, random_mm_bucket_config={(256, 256, 1): 0.5, (720, 1280, 1): 0.5, (720, 1280, 16): 0.0}, random_mm_video_encode_fps=30.0, hf_subset=None, hf_split=None, hf_name=None, hf_output_len=None, bfcl_categories=None, prefix_repetition_prefix_len=256, prefix_repetition_suffix_len=256, prefix_repetition_num_prefixes=10, prefix_repetition_output_len=128, speed_bench_dataset_subset='qualitative', speed_bench_output_len=4096, speed_bench_category=None, label=None, backend='vllm', base_url='http://127.0.0.1:8000', host='127.0.0.1', port=8000, endpoint='/v1/completions', header=None, max_concurrency=16, model='/home/keyao/hf-home/hub/models--TheBloke--vicuna-13B-v1.5-AWQ/snapshots/ba797e56e4d65473c7fb01cded6bdb79a85dfa68', input_len=None, output_len=None, tokenizer='/home/keyao/hf-home/hub/models--TheBloke--vicuna-13B-v1.5-AWQ/snapshots/ba797e56e4d65473c7fb01cded6bdb79a85dfa68', tokenizer_mode='slow', use_beam_search=False, logprobs=None, request_rate=inf, burstiness=1.0, probe_request_rate=0.0, disable_tqdm=False, num_warmups=20, profile=False, save_result=True, save_detailed=True, append_result=False, metadata=['output_cap=512', 'scheduler=closed-batch-sync', 'batch_size=16', 'dataset=data/vicuna13b-test.jsonl', 'vllm_version=0.0.0+predbatch', 'tokenizer_mode=slow', 'cache_protocol=fresh_server'], result_dir='runs/closed-batch', result_filename='closed-n16-cap512-sync-int4-awq.json', ignore_eos=False, self_timed=None, percentile_metrics='ttft,tpot,itl,e2el', metric_percentiles='50,95,99', goodput=None, request_id_prefix='bench-1ffe73ae-', top_p=None, top_k=None, min_p=None, temperature=0.0, frequency_penalty=None, presence_penalty=None, repetition_penalty=None, served_model_name='vicuna-13b', lora_modules=None, lora_assignment='random', ramp_up_strategy=None, ramp_up_start_rps=None, ramp_up_end_rps=None, ready_check_timeout_sec=0, chat_template_kwargs=None, extra_body=None, skip_tokenizer_init=False, insecure=False, plot_timeline=False, timeline_itl_thresholds='25,50', plot_dataset_stats=False, logging_config=LoggingConfig(log_level='INFO', formatter='text', configure_logging=True, pylogging_config_file=None))
+(MainProcess pid=52045) INFO 12-02 18:30:51 [datasets.py:310] Skipping oversampling. Total samples: 16.
+Starting initial single prompt test run...
+Skipping endpoint ready check.
+Warming up with 20 requests...
+
+  0%|          | 0/20 [00:00<?, ?it/s]
+  5%|▌         | 1/20 [00:03<01:06,  3.48s/it]
+ 15%|█▌        | 3/20 [00:03<00:16,  1.05it/s]
+ 65%|██████▌   | 13/20 [00:03<00:01,  6.20it/s]
+ 90%|█████████ | 18/20 [00:05<00:00,  4.14it/s]
+100%|██████████| 20/20 [00:05<00:00,  3.54it/s]
+Warmup run completed.
+Starting main benchmark run...
+Traffic request rate: inf
+Burstiness factor: 1.0 (Poisson process)
+Maximum request concurrency: 16
+
+  0%|          | 0/16 [00:00<?, ?it/s]
+  6%|▋         | 1/16 [00:00<00:09,  1.53it/s]
+ 19%|█▉        | 3/16 [00:00<00:03,  4.26it/s]
+ 25%|██▌       | 4/16 [00:00<00:02,  5.13it/s]
+ 38%|███▊      | 6/16 [00:01<00:01,  6.45it/s]
+ 44%|████▍     | 7/16 [00:02<00:04,  1.82it/s]
+ 50%|█████     | 8/16 [00:03<00:03,  2.21it/s]
+ 56%|█████▋    | 9/16 [00:03<00:02,  2.68it/s]
+ 62%|██████▎   | 10/16 [00:03<00:01,  3.38it/s]
+ 69%|██████▉   | 11/16 [00:03<00:01,  3.83it/s]
+ 81%|████████▏ | 13/16 [00:04<00:00,  3.54it/s]
+ 88%|████████▊ | 14/16 [00:05<00:00,  2.05it/s]
+ 94%|█████████▍| 15/16 [00:05<00:00,  2.14it/s]
+100%|██████████| 16/16 [00:05<00:00,  2.84it/s]
+tip: install termplotlib and gnuplot to plot the metrics
+============ Serving Benchmark Result ============
+Successful requests:                     16        
+Failed requests:                         0         
+Maximum request concurrency:             16        
+Benchmark duration (s):                  5.64      
+Total input tokens:                      2517      
+Total generated tokens:                  3572      
+Request throughput (req/s):              2.84      
+Output token throughput (tok/s):         633.54    
+Peak output token throughput (tok/s):    928.00    
+Peak concurrent requests:                16.00     
+Total token throughput (tok/s):          1079.96   
+---------------Time to First Token----------------
+Mean TTFT (ms):                          402.05    
+Median TTFT (ms):                        412.92    
+P50 TTFT (ms):                           412.92    
+P95 TTFT (ms):                           460.10    
+P99 TTFT (ms):                           462.29    
+-----Time per Output Token (excl. 1st token)------
+Mean TPOT (ms):                          11.40     
+Median TPOT (ms):                        11.19     
+P50 TPOT (ms):                           11.19     
+P95 TPOT (ms):                           12.99     
+P99 TPOT (ms):                           13.24     
+---------------Inter-token Latency----------------
+Mean ITL (ms):                           10.90     
+Median ITL (ms):                         10.95     
+P50 ITL (ms):                            10.95     
+P95 ITL (ms):                            11.58     
+P99 ITL (ms):                            11.73     
+----------------End-to-end Latency----------------
+Mean E2EL (ms):                          2824.51   
+Median E2EL (ms):                        3113.32   
+P50 E2EL (ms):                           3113.32   
+P95 E2EL (ms):                           5619.53   
+P99 E2EL (ms):                           5633.69   
+==================================================

@@ -1,0 +1,35 @@
+{
+  "summary_csv": "runs/closed-batch/plots/closed-n16-cap512-sync-int4-awq/summary.csv",
+  "length_statistics": [
+    {
+      "label": "closed-n16-cap512-sync-int4-awq",
+      "output_cap": 512,
+      "successful_outputs_measured": 16,
+      "cap_hit_count": 1,
+      "cap_hit_fraction": 0.0625,
+      "min_output_tokens": 19.0,
+      "mean_output_tokens": 223.25,
+      "p50_output_tokens": 239.5,
+      "p95_output_tokens": 509.0,
+      "max_output_tokens": 512.0
+    }
+  ],
+  "plots": [
+    "runs/closed-batch/plots/closed-n16-cap512-sync-int4-awq/latency_percentiles.png",
+    "runs/closed-batch/plots/closed-n16-cap512-sync-int4-awq/latency_percentiles.svg",
+    "runs/closed-batch/plots/closed-n16-cap512-sync-int4-awq/latency_cdfs.png",
+    "runs/closed-batch/plots/closed-n16-cap512-sync-int4-awq/latency_cdfs.svg",
+    "runs/closed-batch/plots/closed-n16-cap512-sync-int4-awq/request_details.png",
+    "runs/closed-batch/plots/closed-n16-cap512-sync-int4-awq/request_details.svg",
+    "runs/closed-batch/plots/closed-n16-cap512-sync-int4-awq/request_timeline.png",
+    "runs/closed-batch/plots/closed-n16-cap512-sync-int4-awq/request_timeline.svg",
+    "runs/closed-batch/plots/closed-n16-cap512-sync-int4-awq/run_comparison.png",
+    "runs/closed-batch/plots/closed-n16-cap512-sync-int4-awq/run_comparison.svg"
+  ],
+  "notes": {
+    "runs/closed-batch/closed-n16-cap512-sync-int4-awq.json": [
+      "Cap-hit fraction counts successful measured outputs at or above the configured cap. It is a proxy for possible truncation; saved benchmark arrays do not distinguish EOS from a length stop at the boundary."
+    ]
+  },
+  "server_log_scope": null
+}

@@ -1,0 +1,12 @@
+== closed-n16-cap512-sync-int4-awq.steps.jsonl: mode=sync records=512 executed_steps=512 max_batch=16 wall=5604.7 ms
+   scheduler (schedule+update): 93.9 ms (1.7% of wall, 0.183 ms/executed step)
+   all CPU-side engine work:    561.2 ms (10.0%, 1.096 ms/executed step)
+   blocked on GPU output:       5033.5 ms (89.8%)
+   wall per executed step:      10.947 ms
+   phase         total ms   share  calls     mean      p50      p95      p99      max
+   schedule          62.0    1.1%    512    0.121    0.121    0.202    0.228    0.669
+   update            31.9    0.6%    512    0.062    0.064    0.099    0.136    0.196
+   execute          446.5    8.0%    512    0.872    0.717    0.824    0.939   28.877
+   sample          5032.5   89.8%    512    9.829    9.024   10.479   10.589  326.143
+   wait               0.9    0.0%    512    0.002    0.002    0.002    0.002    0.003
+   gap               20.7    0.4%    511    0.041    0.039    0.048    0.055    0.185
