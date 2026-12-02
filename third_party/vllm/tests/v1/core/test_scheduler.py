@@ -10159,6 +10159,7 @@ def test_length_aware_prediction_log_joins_prompt_to_actual_length(tmp_path):
         "prompt_tokens": 4,
         "raw_prediction": 7.4,
         "predicted": 3,
+        "refreshed_total": None,
         "output_tokens": 3,
         "preemptions": 0,
         "finish_reason": "length",
@@ -10341,3 +10342,87 @@ def test_sync_length_aware_scheduler_rejects_async_engine():
     AsyncLengthAwareScheduler(**arguments)
     with pytest.raises(ValueError, match="AsyncLengthAwareScheduler"):
         LengthAwareScheduler(**arguments)
+
+
+def _lease_scheduler(**settings):
+    return create_scheduler(
+        model="vllm/tiny-random-LlamaForCausalLM",
+        max_num_seqs=1,
+        scheduler_cls=LengthAwareScheduler,
+        additional_config={
+            "length_aware_scheduler": {
+                "lease_iterations": 2,
+                "predictor_checkpoint": "unused.safetensors",
+                **settings,
+            }
+        },
+    )
+
+
+def _complete(scheduler, output, prediction=None):
+    scheduler.update_from_output(
+        output,
+        ModelRunnerOutput(
+            req_ids=list(output.num_scheduled_tokens),
+            sampled_token_ids=[[42] for _ in output.num_scheduled_tokens],
+            predicted_total_output_tokens=prediction or {},
+        ),
+    )
+
+
+@pytest.mark.parametrize(
+    "settings",
+    [{"preemption_cutoff": 0}, {"preemption_cutoff": 1.5}, {"overrun_growth": 1}],
+)
+def test_length_aware_rejects_invalid_preemption_settings(settings):
+    with pytest.raises(ValueError, match="preemption_cutoff|overrun_growth"):
+        _lease_scheduler(**settings)
+
+
+@pytest.mark.parametrize("cutoff", [None, 0.1])
+def test_preemption_cutoff_protects_requests_late_in_their_reply(cutoff):
+    """At lease expiry, a request past the cutoff renews instead of yielding."""
+    scheduler = _lease_scheduler(preemption_cutoff=cutoff)
+    incumbent, candidate = create_requests(
+        num_requests=2, num_tokens=4, max_tokens=32, ignore_eos=True
+    )
+    scheduler.add_request(incumbent)
+    _complete(scheduler, scheduler.schedule(), {incumbent.request_id: 16.0})
+    candidate.predicted_total_output_tokens = 4
+    scheduler.add_request(candidate)
+    for _ in range(2):
+        _complete(scheduler, scheduler.schedule())
+    # Three of 16 predicted tokens: past a 0.1 cutoff, far from a full reply.
+    assert scheduler._emitted(incumbent) == 3
+    output = scheduler.schedule()
+    if cutoff is None:
+        assert output.preempted_req_ids == {incumbent.request_id}
+        assert list(output.num_scheduled_tokens) == [candidate.request_id]
+    else:
+        assert not output.preempted_req_ids
+        assert list(output.num_scheduled_tokens) == [incumbent.request_id]
+        assert incumbent.lease_decode_steps == 1
+
+
+def test_overrun_growth_refreshes_estimates_and_keeps_original_prediction(tmp_path):
+    """A request past its prediction stops scoring as one token from done."""
+    log = tmp_path / "predictions.jsonl"
+    scheduler = _lease_scheduler(overrun_growth=1.5, prediction_log_file=str(log))
+    (request,) = create_requests(num_requests=1, num_tokens=4, max_tokens=8)
+    scheduler.add_request(request)
+    _complete(scheduler, scheduler.schedule(), {request.request_id: 2.0})
+    assert scheduler._total_estimate(request) == 2
+    _complete(scheduler, scheduler.schedule())
+    # Output reached the prediction of 2, so the estimate grows to ceil(2 * 1.5).
+    assert scheduler._total_estimate(request) == 3
+    assert scheduler._score(request, 0)[0] == 1
+    _complete(scheduler, scheduler.schedule())
+    assert scheduler._total_estimate(request) == 5
+    assert scheduler._score(request, 0)[0] == 2
+    while not request.is_finished():
+        _complete(scheduler, scheduler.schedule())
+    record = json.loads(log.read_text())
+    assert record["predicted"] == 2
+    assert record["refreshed_total"] == 8
+    assert record["output_tokens"] == 8
+    assert not scheduler.refreshed_totals

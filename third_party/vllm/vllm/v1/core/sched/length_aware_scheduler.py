@@ -39,6 +39,11 @@ class LengthAwareScheduler(Scheduler):
                 "AsyncLengthAwareScheduler or pass --no-async-scheduling"
             )
         self.lease_iterations = config.lease_iterations
+        self.preemption_cutoff = config.preemption_cutoff
+        self.overrun_growth = config.overrun_growth
+        # Refreshed totals for requests that outran their prediction; the
+        # original prediction stays on the request for accuracy reports.
+        self.refreshed_totals: dict[str, int] = {}
         self.starvation_interval_ns = config.starvation_interval_ms * 1_000_000
         self.early_token_bonus = config.early_token_bonus
         self.track_wait_time = bool(self.starvation_interval_ns)
@@ -105,8 +110,37 @@ class LengthAwareScheduler(Scheduler):
         for req_id in decode_ids.intersection(output.num_scheduled_tokens):
             requests[req_id].lease_decode_steps += 1
 
+    def _total_estimate(self, request: Request) -> int | None:
+        """Predicted total output, grown geometrically each time output reaches it.
+
+        Without `overrun_growth`, a request past its prediction scores as one
+        token from done and is never preempted, however long it actually runs.
+        """
+        predicted = request.predicted_total_output_tokens
+        if predicted is None or self.overrun_growth is None:
+            return predicted
+        estimate = self.refreshed_totals.get(request.request_id, predicted)
+        emitted = self._emitted(request)
+        while estimate <= emitted and estimate < request.max_tokens:
+            estimate = min(
+                request.max_tokens, math.ceil(estimate * self.overrun_growth)
+            )
+        if estimate != predicted:
+            self.refreshed_totals[request.request_id] = estimate
+        return estimate
+
+    def _preemptible(self, request: Request) -> bool:
+        """Only requests early in their predicted reply may lose their slot.
+
+        Late preemption discards the most KV cache for the least scheduling gain.
+        """
+        if self.preemption_cutoff is None:
+            return True
+        total = self._total_estimate(request)
+        return total is None or self._emitted(request) < self.preemption_cutoff * total
+
     def _score(self, request: Request, now_ns: int) -> tuple[int, float, str]:
-        total = request.predicted_total_output_tokens
+        total = self._total_estimate(request)
         score = max(1, (total or request.max_tokens) - self._emitted(request))
         if self.starvation_interval_ns:
             unscheduled_since_ns = self.unscheduled_since_ns[request.request_id]
@@ -128,6 +162,7 @@ class LengthAwareScheduler(Scheduler):
 
     def _free_request(self, request: Request, delay_free_blocks: bool = False):
         self.unscheduled_since_ns.pop(request.request_id, None)
+        refreshed = self.refreshed_totals.pop(request.request_id, None)
         raw = self.raw_predictions.pop(request.request_id, None)
         if self.prediction_log is not None and request.prompt_token_ids is not None:
             reason = request.get_finished_reason()
@@ -136,6 +171,7 @@ class LengthAwareScheduler(Scheduler):
                 "prompt_tokens": request.num_prompt_tokens,
                 "raw_prediction": raw,
                 "predicted": request.predicted_total_output_tokens,
+                "refreshed_total": refreshed,
                 "output_tokens": request.num_output_tokens,
                 "preemptions": request.num_preemptions,
                 "finish_reason": str(reason) if reason is not None else None,
@@ -154,7 +190,7 @@ class LengthAwareScheduler(Scheduler):
         # The base FCFS allocator evicts from the tail under memory pressure.
         self.running.sort(
             key=lambda r: (
-                r.lease_decode_steps >= self.lease_iterations,
+                r.lease_decode_steps >= self.lease_iterations and self._preemptible(r),
                 self._score(r, now_ns),
             )
         )
@@ -167,6 +203,7 @@ class LengthAwareScheduler(Scheduler):
         expired = [
             r for r in self.running if r.lease_decode_steps >= self.lease_iterations
         ]
+        victims = [r for r in expired if self._preemptible(r)]
         candidates = [
             r
             for r in self.waiting
@@ -185,9 +222,9 @@ class LengthAwareScheduler(Scheduler):
         for candidate in ([probe] if probe is not None else []) + known:
             if not full:
                 break
-            if not expired:
+            if not victims:
                 break
-            victim = max(expired, key=lambda r: self._score(r, now_ns))
+            victim = max(victims, key=lambda r: self._score(r, now_ns))
             if (
                 candidate is not probe
                 and self._score(candidate, now_ns)[0] >= self._score(victim, now_ns)[0]
@@ -195,6 +232,7 @@ class LengthAwareScheduler(Scheduler):
                 continue
             self.running.remove(victim)
             expired.remove(victim)
+            victims.remove(victim)
             self._preempt_request(victim, time.monotonic())
             selected.append(candidate)
         for request in expired:

@@ -27,6 +27,8 @@ class LengthPredictorConfig:
     starvation_interval_ms: int = 0
     early_token_bonus: int = 0
     predictor_disabled: bool = False
+    preemption_cutoff: float | None = None
+    overrun_growth: float | None = None
 
     @classmethod
     def from_vllm_config(cls, config: "VllmConfig") -> "LengthPredictorConfig | None":
@@ -42,6 +44,19 @@ class LengthPredictorConfig:
             value = getattr(result, name)
             if type(value) is not int or value < 0:
                 raise ValueError(f"{name} must be a nonnegative integer")
+        cutoff, growth = result.preemption_cutoff, result.overrun_growth
+        if cutoff is not None and (
+            isinstance(cutoff, bool)
+            or not isinstance(cutoff, (int, float))
+            or not 0 < cutoff <= 1
+        ):
+            raise ValueError("preemption_cutoff must be in (0, 1]")
+        if growth is not None and (
+            isinstance(growth, bool)
+            or not isinstance(growth, (int, float))
+            or not growth > 1
+        ):
+            raise ValueError("overrun_growth must be greater than 1")
         if type(result.predictor_disabled) is not bool:
             raise ValueError("predictor_disabled must be a boolean")
         if result.predictor_disabled:

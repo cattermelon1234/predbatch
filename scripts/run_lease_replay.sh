@@ -9,6 +9,10 @@
 #   bash scripts/run_lease_replay.sh fcfs-sync lease-mlp lease-80
 #   bash scripts/run_lease_replay.sh lease-mlp-aging lease-mlp-early lease-mlp-aging-early
 #   bash scripts/run_lease_replay.sh fcfs-async lease-mlp-async   # async scheduling
+#   bash scripts/run_lease_replay.sh lease-mlp-cutoff lease-mlp-refresh lease-mlp-refresh-cutoff
+# -cutoff stops preempting requests past PREEMPTION_CUTOFF (0.8) of their estimate;
+# -refresh grows an outrun estimate by OVERRUN_GROWTH (1.5) instead of treating the
+# request as one token from done.
 # Append -async to fcfs-sync's FCFS (as fcfs-async) or any lease-mlp arm to overlap
 # host scheduling with GPU execution; every other arm runs synchronously.
 # PREDICTOR overrides the MLP checkpoint used by lease-mlp.
@@ -41,6 +45,8 @@ CAP=2048
 NUM_PROMPTS="${NUM_PROMPTS:-200}"
 REQUEST_RATE="${REQUEST_RATE:-2}"
 LEASE_ITERS="${LEASE_ITERS:-8}"
+PREEMPTION_CUTOFF="${PREEMPTION_CUTOFF:-0.8}"
+OVERRUN_GROWTH="${OVERRUN_GROWTH:-1.5}"
 ORACLE_SEED="${ORACLE_SEED:-6800}"
 ORACLE_FILE="$OUT/oracle-lengths.json"
 PREDICTOR="${PREDICTOR:-$PROJECT_ROOT/models/vicuna-length-predictor/mlp128.safetensors}"
@@ -53,7 +59,9 @@ for name in "${CONFIGS[@]}"; do
     fcfs-sync|fcfs-async|lease-100|lease-80|lease-50) ;;
     lease-fcfs-2|lease-fcfs-4|lease-fcfs-8|lease-fcfs-16|lease-fcfs-32) ;;
     lease-mlp|lease-mlp-aging|lease-mlp-early|lease-mlp-aging-early|lease-sjf-whole|lease-adaptive-*|\
-    lease-mlp-async|lease-mlp-aging-async|lease-mlp-early-async|lease-mlp-aging-early-async)
+    lease-mlp-async|lease-mlp-aging-async|lease-mlp-early-async|lease-mlp-aging-early-async|\
+    lease-mlp-cutoff|lease-mlp-refresh|lease-mlp-refresh-cutoff|\
+    lease-mlp-cutoff-async|lease-mlp-refresh-async|lease-mlp-refresh-cutoff-async)
       [[ -f "$PREDICTOR" ]] || { echo "Missing predictor checkpoint: $PREDICTOR" >&2; exit 1; } ;;
     *) echo "unknown config $name" >&2; exit 1 ;;
   esac
@@ -133,6 +141,8 @@ PY_RESUME
   acc=""
   starvation_interval_ms=0
   early_token_bonus=0
+  preemption_cutoff=null
+  overrun_growth=null
   case_lease_iters="$LEASE_ITERS"
   async_scheduling=0
   [[ "$name" = *-async ]] && async_scheduling=1
@@ -143,6 +153,10 @@ PY_RESUME
     lease-mlp-aging) starvation_interval_ms=10 ;;
     lease-mlp-early) early_token_bonus=1000000 ;;
     lease-mlp-aging-early) starvation_interval_ms=10; early_token_bonus=1000000 ;;
+    lease-mlp-cutoff) preemption_cutoff="$PREEMPTION_CUTOFF" ;;
+    lease-mlp-refresh) overrun_growth="$OVERRUN_GROWTH" ;;
+    lease-mlp-refresh-cutoff)
+      preemption_cutoff="$PREEMPTION_CUTOFF"; overrun_growth="$OVERRUN_GROWTH" ;;
   esac
   extra=()
   prediction_log="$OUT/$name.predictions.jsonl"
@@ -190,7 +204,7 @@ PY
     ((async_scheduling)) && scheduler_cls=AsyncLengthAwareScheduler
     extra=(
       --scheduler-cls "vllm.v1.core.sched.length_aware_scheduler.$scheduler_cls"
-      --additional-config "{\"length_aware_scheduler\":{\"lease_iterations\":$LEASE_ITERS,\"predictor_checkpoint\":\"$PREDICTOR\",\"starvation_interval_ms\":$starvation_interval_ms,\"early_token_bonus\":$early_token_bonus,\"prediction_log_file\":\"$prediction_log\"}}"
+      --additional-config "{\"length_aware_scheduler\":{\"lease_iterations\":$LEASE_ITERS,\"predictor_checkpoint\":\"$PREDICTOR\",\"starvation_interval_ms\":$starvation_interval_ms,\"early_token_bonus\":$early_token_bonus,\"preemption_cutoff\":$preemption_cutoff,\"overrun_growth\":$overrun_growth,\"prediction_log_file\":\"$prediction_log\"}}"
     )
   fi
 
@@ -240,6 +254,7 @@ PY
     --metadata "output_cap=$CAP" "scheduler=$name" cache_protocol=fresh_server \
       "lease_iterations=$case_lease_iters" "starvation_interval_ms=$starvation_interval_ms" \
       "early_token_bonus=$early_token_bonus" "async_scheduling=$async_scheduling" \
+      "preemption_cutoff=$preemption_cutoff" "overrun_growth=$overrun_growth" \
     --save-result --save-detailed \
     --result-dir "$OUT" --result-filename "$name.json" \
     2>&1 | tee "$OUT/$name.bench.log"
@@ -264,6 +279,8 @@ while IFS= read -r arm; do sweep_cases+=("$arm"); done < <(python scripts/lease_
 for name in fcfs-sync fcfs-async lease-mlp lease-mlp-async \
     lease-mlp-aging lease-mlp-aging-async lease-mlp-early lease-mlp-early-async \
     lease-mlp-aging-early lease-mlp-aging-early-async \
+    lease-mlp-cutoff lease-mlp-cutoff-async lease-mlp-refresh lease-mlp-refresh-async \
+    lease-mlp-refresh-cutoff lease-mlp-refresh-cutoff-async \
     lease-100 lease-80 lease-50 "${sweep_cases[@]}"; do
   [[ "$OUT/$name.json" = "$BASELINE" ]] && continue
   [[ -f "$OUT/$name.json" ]] && runs+=("$OUT/$name.json") && labels+=("$name")

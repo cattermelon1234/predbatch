@@ -116,6 +116,22 @@ admission rules.
 Enable both fields to add their effects. The oldest unseen request still gets
 the existing admission probe when the batch is full and a lease expires.
 
+## Estimate refresh and late-preemption cutoff
+
+Both settings live in `additional_config.length_aware_scheduler` and default to
+`null` (disabled).
+
+- `overrun_growth=1.5` multiplies a request's estimated total by 1.5 each time
+  its output reaches the estimate. Without it, a request past its prediction
+  scores as one token from done and is never chosen for preemption. The original
+  prediction is kept for logs and accuracy reports; the prediction log also
+  records the last refreshed total as `refreshed_total`.
+- `preemption_cutoff=0.8` stops lease-expiry preemption once a request has
+  produced 80% of its estimated total; its lease renews instead. Late preemption
+  discards the most KV cache for the least gain. Memory pressure can still
+  preempt any request. With both settings, a refresh lowers the produced
+  fraction, so an outrun request can become preemptible again.
+
 ## Predictor checkpoint
 
 Supply a local safetensors file trained for the exact model and hidden-state
