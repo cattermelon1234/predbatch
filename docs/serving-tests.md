@@ -31,6 +31,7 @@ latency; no SLO search (`plot_curves.py` can still score them against SLOs).
 |---|---|---|---|
 | `closed_batch.py` | What does one engine step cost with nothing to decide? | N requests at once, N = batch size | Per-step scheduler and CPU time, TTFT/TPOT |
 | `queue_overhead.py` | How does scheduler time grow with the waiting queue? | 512 requests at once, batch 16 | Scheduler time vs waiting-queue length |
+| `closed_batch_int4.py` | How big is CPU overhead when the GPU step is faster? | `closed_batch.py` on int4 (AWQ) weights | Same as `closed_batch.py`, to compare with fp16 |
 
 Results from the first closed-batch runs, and how the step timer works, are in
 [closed-batch-baseline.md](closed-batch-baseline.md).

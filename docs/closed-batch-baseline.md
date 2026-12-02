@@ -57,6 +57,25 @@ only its added cost. The MLP runs in the model runner, so its cost appears in
 (default 8) and `--predictor` override the lease length and checkpoint. Outputs
 are named `...-sync-lease-mlp`.
 
+**Int4 (AWQ) weights.** `closed_batch_int4.py` runs the same closed batch on
+the 4-bit AWQ build of Vicuna-13B
+([TheBloke/vicuna-13B-v1.5-AWQ](https://huggingface.co/TheBloke/vicuna-13B-v1.5-AWQ),
+about 7 GB instead of 26 GB). Decode is bound by reading weights, so int4 steps
+should be faster on the GPU while the CPU work per step stays about the same,
+so the scheduler's and CPU's share of each step grows. Everything else is
+identical, including the tokenizer (the fp16 model's, so token IDs match):
+
+```bash
+source scripts/node_env.sh && source .venv/bin/activate
+python serving_tests/closed_batch_int4.py --sync --tokenizer-mode slow
+python serving_tests/closed_batch.py --sync --tokenizer-mode slow --tag fp16   # to compare
+```
+
+The first run downloads the weights into the shared Hugging Face cache (no
+login needed). Runs are named `...-int4-awq`, and each summary records the
+model and tokenizer it used. Compare `scheduler_share`, `cpu_share` and
+`wall_ms_per_executed_step` in the two `summary.json` files.
+
 The script:
 
 1. Takes the first N prompts. It refuses to run if they could overflow the KV
@@ -81,7 +100,7 @@ The script:
 | `third_party/vllm/vllm/v1/engine/core.py` | Turns the timer on and closes it at shutdown |
 | `serving_tests/summarize_step_timing.py` | Summarizes the timer output |
 | `serving_tests/step_timing_hook/sitecustomize.py` | Adds the timer to an unmodified vLLM |
-| `tests/test_closed_batch.py` | Offline checks of run names, flags and the KV check |
+| `tests/test_natural_lengths.py`, `tests/test_slo.py` | Offline checks of the parts that could fail silently (oracle lengths, SLO math) |
 
 ### Timer
 

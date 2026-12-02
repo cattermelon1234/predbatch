@@ -94,6 +94,12 @@ def add_server_args(parser: argparse.ArgumentParser, oracle: bool = True) -> Non
     parser.add_argument(
         "--model-dir", type=Path, help="default: runs/vicuna-baseline/model-path.txt"
     )
+    parser.add_argument(
+        "--tokenizer-dir",
+        type=Path,
+        help="tokenizer for server and client (default: the model's own); "
+        "e.g. keep the fp16 tokenizer when serving a quantized copy",
+    )
     parser.add_argument("--port", type=int, default=8000)
     parser.add_argument("--tag", default="", help="suffix for output names, e.g. stock034")
     parser.add_argument(
@@ -239,6 +245,8 @@ def server_command(
     ]  # fmt: skip
     if args.tokenizer_mode != "auto":
         cmd += ["--tokenizer-mode", args.tokenizer_mode]
+    if getattr(args, "tokenizer_dir", None) is not None:
+        cmd += ["--tokenizer", str(args.tokenizer_dir)]
     if args.sync:
         cmd.append("--no-async-scheduling")
     if args.sched == "fcfs":
@@ -276,7 +284,7 @@ def bench_command(
         "--endpoint", "/v1/completions",
         "--model", str(model_dir),
         "--served-model-name", "vicuna-13b",
-        "--tokenizer", str(model_dir),
+        "--tokenizer", str(getattr(args, "tokenizer_dir", None) or model_dir),
         "--dataset-name", "custom",
         "--dataset-path", str(dataset),
         "--skip-chat-template",

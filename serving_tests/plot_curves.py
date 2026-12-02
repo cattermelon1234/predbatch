@@ -158,8 +158,28 @@ def draw_series(ax, xs, ys, color, label, direct_label: bool) -> None:
             label=label, zorder=3)  # fmt: skip
     ax.scatter(xs, ys, s=36, color=color, edgecolors=SURFACE, linewidths=1.5, zorder=4)
     if direct_label:
-        ax.annotate(label, (xs[-1], ys[-1]), xytext=(6, 0), textcoords="offset points",
-                    va="center", fontsize=8, color=TEXT)  # fmt: skip
+        # Placed later by place_labels, so labels at nearby line ends don't collide.
+        ax.__dict__.setdefault("_end_labels", []).append((xs[-1], ys[-1], label))
+
+
+def place_labels(fig) -> None:
+    """Direct-label each line at its last point, nudging labels apart
+    vertically (at least one text line) where line ends are close."""
+    fig.canvas.draw()  # settle axis limits so data -> pixel transforms are final
+    gap = 11 * fig.dpi / 72  # px between label centers
+    for ax in fig.axes:
+        ends = ax.__dict__.pop("_end_labels", [])
+        if not ends:
+            continue
+        placed = sorted((ax.transData.transform((x, y))[1], x, y, label) for x, y, label in ends)
+        targets = [py for py, *_ in placed]
+        for i in range(1, len(targets)):  # push up until each clears the one below
+            targets[i] = max(targets[i], targets[i - 1] + gap)
+        shift = max(0.0, targets[-1] - ax.bbox.y1)  # keep the top label inside the axes
+        for (py, x, y, label), target in zip(placed, targets, strict=True):
+            dy = (target - shift - py) * 72 / fig.dpi
+            ax.annotate(label, (x, y), xytext=(6, dy), textcoords="offset points",
+                        va="center", fontsize=8, color=TEXT, annotation_clip=False)  # fmt: skip
 
 
 def figure(plt, rows: int, cols: int, title: str):
@@ -175,10 +195,15 @@ def finish(plt, fig, axes, out: Path, name: str, legend_from) -> list[Path]:
     height = fig.get_figheight()
     bottom = 0.0
     if len(labels) >= 2:
-        fig.legend(handles, labels, loc="lower center", ncol=min(len(labels), 4), frameon=False,
+        # As many legend columns as fit the figure width; extra entries wrap.
+        longest = max(len(label) for label in labels)
+        ncol = max(1, min(len(labels), int(fig.get_figwidth() / (0.6 + 0.075 * longest))))
+        rows = -(-len(labels) // ncol)
+        fig.legend(handles, labels, loc="lower center", ncol=ncol, frameon=False,
                    fontsize=9, labelcolor=TEXT, bbox_to_anchor=(0.5, 0.0))  # fmt: skip
-        bottom = 0.45 / height
+        bottom = (0.2 + 0.25 * rows) / height
     fig.tight_layout(rect=(0, bottom, 1, 1 - 0.3 / height))
+    place_labels(fig)
     paths = []
     for ext in ("png", "svg"):
         path = out / f"{name}.{ext}"
@@ -205,7 +230,9 @@ def plot_all(runs: list[dict], out: Path, args: argparse.Namespace) -> list[Path
     colors = {s: SERIES_COLORS[i % len(SERIES_COLORS)] for i, s in enumerate(groups)}
     if len(groups) > len(SERIES_COLORS):
         print(f"note: {len(groups)} series; colors repeat past {len(SERIES_COLORS)}")
-    direct = len(groups) <= 4
+    # Direct labels only when they fit beside the lines; the legend and curves.csv
+    # always carry identity and values.
+    direct = len(groups) <= 4 and max(len(s) for s in groups) <= 12
     rate_label = "Offered load (requests/s)"
     written = []
 
@@ -224,8 +251,8 @@ def plot_all(runs: list[dict], out: Path, args: argparse.Namespace) -> list[Path
     style_axis(ax, "Achieved requests/s", "requests/s", rate_label, False)
     top = max(r["rate"] for r in runs)
     ax.plot([0, top], [0, top], color=REFERENCE, linewidth=1, linestyle="--", zorder=2)
-    ax.annotate("achieved = offered", (0.35 * top, 0.35 * top), xytext=(-6, 6),
-                textcoords="offset points", ha="right", fontsize=8, color=TEXT_2)  # fmt: skip
+    ax.annotate("achieved = offered", (0.5 * top, 0.5 * top), xytext=(10, -4),
+                textcoords="offset points", ha="left", va="top", fontsize=8, color=TEXT_2)  # fmt: skip
     for s, rs in groups.items():
         draw_series(ax, [r["rate"] for r in rs], [r["summary"]["request_throughput"] for r in rs],
                     colors[s], s, direct)  # fmt: skip

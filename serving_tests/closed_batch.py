@@ -252,6 +252,8 @@ def main(argv: list[str] | None = None) -> int:
         "tag": args.tag,
         "preemptions": preempt,
         "vllm_version": version,
+        "model": str(model_dir),
+        "tokenizer": str(args.tokenizer_dir or model_dir),
         "dataset": str(args.dataset),
         "summary": summarize(json.loads((out / f"{name}.json").read_text()), steps_summary),
     }
