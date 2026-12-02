@@ -52,7 +52,8 @@ for name in "${CONFIGS[@]}"; do
   case "$name" in
     fcfs-sync|fcfs-async|lease-100|lease-80|lease-50) ;;
     lease-fcfs-2|lease-fcfs-4|lease-fcfs-8|lease-fcfs-16|lease-fcfs-32) ;;
-    lease-mlp|lease-mlp-aging|lease-mlp-early|lease-mlp-aging-early|lease-sjf-whole|lease-adaptive-*)
+    lease-mlp|lease-mlp-aging|lease-mlp-early|lease-mlp-aging-early|lease-sjf-whole|lease-adaptive-*|\
+    lease-mlp-async|lease-mlp-aging-async|lease-mlp-early-async|lease-mlp-aging-early-async)
       [[ -f "$PREDICTOR" ]] || { echo "Missing predictor checkpoint: $PREDICTOR" >&2; exit 1; } ;;
     *) echo "unknown config $name" >&2; exit 1 ;;
   esac
