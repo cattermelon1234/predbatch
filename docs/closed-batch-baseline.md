@@ -63,7 +63,8 @@ the 4-bit AWQ build of Vicuna-13B
 about 7 GB instead of 26 GB). Decode is bound by reading weights, so int4 steps
 should be faster on the GPU while the CPU work per step stays about the same,
 so the scheduler's and CPU's share of each step grows. Everything else is
-identical, including the tokenizer (the fp16 model's, so token IDs match):
+identical; the AWQ repo ships the same Llama-2 tokenizer files, so token IDs
+match:
 
 ```bash
 source scripts/node_env.sh && source .venv/bin/activate

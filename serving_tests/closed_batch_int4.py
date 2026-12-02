@@ -11,8 +11,8 @@ the fp16 closed batch.
 
 The first run downloads the weights into the Hugging Face cache (HF_HOME,
 on the shared disk after `source scripts/node_env.sh`); no login is needed.
-Prompts are tokenized with the fp16 model's tokenizer, so both runs see the
-same token IDs. Run names end in -int4-awq unless --tag is given.
+The AWQ repo ships the same Llama-2 tokenizer files as the fp16 model, so both
+runs see the same token IDs. Run names end in -int4-awq unless --tag is given.
 
   python serving_tests/closed_batch_int4.py --sync --tokenizer-mode slow
   python serving_tests/closed_batch_int4.py --sync --tokenizer-mode slow --sched lease-mlp
@@ -50,14 +50,12 @@ def download_awq() -> Path:
     return Path(result.stdout.strip().splitlines()[-1])
 
 
-def int4_argv(argv: list[str], awq_dir: Path, fp16_dir: Path) -> list[str]:
-    """closed_batch.py arguments for the int4 run: the AWQ weights, the fp16
-    tokenizer, and the int4 tag, unless the caller set them."""
+def int4_argv(argv: list[str], awq_dir: Path) -> list[str]:
+    """closed_batch.py arguments for the int4 run: the AWQ weights (with their
+    own copy of the tokenizer) and the int4 tag, unless the caller set them."""
     argv = list(argv)
     if "--model-dir" not in argv:
         argv += ["--model-dir", str(awq_dir)]
-    if "--tokenizer-dir" not in argv:
-        argv += ["--tokenizer-dir", str(fp16_dir)]
     if "--tag" not in argv:
         argv += ["--tag", TAG]
     return argv
@@ -69,9 +67,8 @@ def main(argv: list[str] | None = None) -> int:
         print(__doc__)
         return closed_batch.main(["--help"])
     os.chdir(common.PROJECT_ROOT)
-    fp16_dir = Path(Path("runs/vicuna-baseline/model-path.txt").read_text().strip())
     awq_dir = Path("/unused") if "--model-dir" in argv else download_awq()
-    return closed_batch.main(int4_argv(argv, awq_dir, fp16_dir))
+    return closed_batch.main(int4_argv(argv, awq_dir))
 
 
 if __name__ == "__main__":

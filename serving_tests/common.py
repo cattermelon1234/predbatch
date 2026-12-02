@@ -24,6 +24,7 @@ import json
 import math
 import os
 import random
+import re
 import shutil
 import statistics
 import subprocess
@@ -141,10 +142,39 @@ def tag_suffix(args: argparse.Namespace) -> str:
 
 
 def resolve_model_dir(args: argparse.Namespace) -> Path:
-    """Call after chdir(PROJECT_ROOT)."""
+    """--model-dir, else the fp16 model recorded in
+    runs/vicuna-baseline/model-path.txt. That file is committed from one
+    machine, so when its path does not exist here, find the same repo and
+    revision in this machine's Hugging Face cache. Call after
+    chdir(PROJECT_ROOT)."""
     if args.model_dir is not None:
         return args.model_dir
-    return Path(Path("runs/vicuna-baseline/model-path.txt").read_text().strip())
+    recorded = Path(Path("runs/vicuna-baseline/model-path.txt").read_text().strip())
+    if recorded.is_dir():
+        return recorded
+    match = re.search(r"models--([^/]+)--([^/]+)/snapshots/([0-9a-f]+)", recorded.as_posix())
+    if match is None:
+        raise SystemExit(f"model path {recorded} does not exist here; pass --model-dir")
+    repo, revision = f"{match[1]}/{match[2]}", match[3]
+    code = (
+        "from huggingface_hub import snapshot_download; "
+        f"print(snapshot_download({repo!r}, revision={revision!r}, local_files_only=True))"
+    )
+    found = subprocess.run(
+        [vllm_python(), "-c", code], capture_output=True, text=True, cwd=tempfile.gettempdir()
+    )
+    if found.returncode == 0 and found.stdout.strip():
+        local = Path(found.stdout.strip().splitlines()[-1])
+        print(f"model-path.txt points to {recorded}, not on this machine; using {local}")
+        return local
+    raise SystemExit(
+        f"{recorded} (from runs/vicuna-baseline/model-path.txt) is not on this machine, "
+        f"and {repo}@{revision[:8]} is not in its Hugging Face cache. Download it once "
+        "(about 26 GB, no login needed), then rerun:\n"
+        f'  python -c "from huggingface_hub import snapshot_download; '
+        f"print(snapshot_download('{repo}', revision='{revision}'))\"\n"
+        "or pass --model-dir."
+    )
 
 
 # ---------------------------------------------------------------- workloads
