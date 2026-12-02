@@ -116,7 +116,12 @@ from conversation history; creating it needs Hugging Face access, see
 `starvation.py` share these options (`slo_capacity.py` takes the same ones
 except `--rates`):
 
-- `--rates R ...`: mean requests/s; one fresh server per rate.
+- `--rates R ...`: mean requests/s.
+- One server serves the whole sweep: its prefix cache is reset before each
+  rate (so no rate reuses another's prefills) and preemptions are counted per
+  rate. That saves the 1.5–2 minutes a server takes to start, per rate.
+  `--fresh-server` starts a new server for every rate instead. The shared
+  server's log is `<eval>-sweep-<scheduler>.server.log`.
 - `--duration S`: seconds of arrivals per rate. Each rate sends rate × duration
   requests, at least `--min-prompts` (default 100), so low rates stay short and
   every rate runs for about the same time. `--num-prompts N` instead sends a
@@ -126,8 +131,8 @@ except `--rates`):
 
 All rates draw from one seeded workload sized for the highest rate; each rate
 sends a prefix of the same order, so lower rates use a subset of the same
-prompts. Each run takes about its duration, plus draining the queue and loading
-the model (about a minute or two).
+prompts. Each rate takes about its duration plus draining the queue; loading the
+model (about 1.5–2 minutes) happens once per sweep.
 
 **Choosing rates.** At low load nothing queues and every scheduler looks the
 same, so a curve needs rates from well below capacity to just past it. The
@@ -193,8 +198,9 @@ for the highest rate at which at least `--target` (default 90%) of requests
 meet both TTFT ≤ `--ttft-slo-ms` (default 1000) and TPOT ≤ `--tpot-slo-ms`
 (default 50, about twice the unloaded decode step). It probes `--hi` (default
 3 req/s) first, then bisects down toward `--lo` (default 0.5) until the window
-is narrower than `--tolerance` (0.1 req/s): about 5–7 runs, each a normal
-3-minute run with a fresh server. This is DistServe's goodput and Sarathi-Serve's
+is narrower than `--tolerance` (0.1 req/s): about 5–7 runs of 3 minutes each,
+on one server (prefix cache reset between probes; `--fresh-server` for a new
+server per probe). This is DistServe's goodput and Sarathi-Serve's
 capacity: one number per scheduler, e.g. "sustains 1.83 req/s, fails at 1.91".
 
 - **Choosing SLOs.** Sarathi-Serve and FastServe set targets as multiples of the

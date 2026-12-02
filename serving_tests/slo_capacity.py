@@ -28,6 +28,7 @@ See docs/serving-tests.md.
 """
 
 import argparse
+import contextlib
 import json
 import sys
 from collections.abc import Callable
@@ -89,6 +90,7 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser.add_argument("--max-num-seqs", type=int, default=16)
     parser.add_argument("--seed", type=int, default=42)
     parser.add_argument("--dataset", type=Path, default=common.DEFAULT_DATASET)
+    common.add_session_args(parser)
     parser.add_argument("--out", type=Path, default=Path("runs/slo-capacity"))
     common.add_server_args(parser)
     args = parser.parse_args(argv)
@@ -146,9 +148,24 @@ def run_name(args: argparse.Namespace, rate: float) -> str:
     return f"slo-capacity-r{rate:g}-{mode_label(args)}{common.tag_suffix(args)}"
 
 
-def make_probe(args: argparse.Namespace, rows: list[dict], workload: Path):
+def make_probe(
+    args: argparse.Namespace, rows: list[dict], workload: Path, stack: contextlib.ExitStack
+):
     model_dir = common.resolve_model_dir(args)
     out = args.out
+    session: list = []  # the server session, started by the first probe that needs one
+
+    def run_rate(name: str, traffic: list[str], metadata: list[str]) -> dict:
+        if not session:
+            server = f"slo-capacity-search-{mode_label(args)}{common.tag_suffix(args)}"
+            session.append(
+                stack.enter_context(
+                    common.server_session(
+                        args, model_dir, args.max_num_seqs, out, server, rows, args.fresh_server
+                    )
+                )
+            )
+        return session[0](name, workload, traffic, metadata)
 
     def probe(rate: float) -> float:
         name = run_name(args, rate)
@@ -177,9 +194,7 @@ def make_probe(args: argparse.Namespace, rows: list[dict], workload: Path):
                 f"burstiness={args.burstiness:g}",
                 f"max_num_seqs={args.max_num_seqs}",
             ]
-            run = common.run_once(
-                args, model_dir, out, name, workload, rows, args.max_num_seqs, traffic, metadata
-            )
+            run = run_rate(name, traffic, metadata)
             result, preempt, version = run["result"], run["preemptions"], run["vllm_version"]
             common.plot(bench, out / "plots" / name)
         attainment = common.slo_attainment(result, args.ttft_slo_ms, args.tpot_slo_ms)
@@ -244,7 +259,9 @@ def main(argv: list[str] | None = None) -> int:
         args.out / "workloads" / f"{spec}-n{len(rows)}-s{args.seed}.jsonl", rows
     )
 
-    found = search(make_probe(args, rows, workload), args.lo, args.hi, args.tolerance, args.target)
+    with contextlib.ExitStack() as stack:  # stops the shared server after the search
+        probe = make_probe(args, rows, workload, stack)
+        found = search(probe, args.lo, args.hi, args.tolerance, args.target)
     label = f"{mode_label(args)}{common.tag_suffix(args)}"
     record = {
         "scheduler": mode_label(args),

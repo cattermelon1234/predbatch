@@ -517,11 +517,15 @@ def running_server(
     out: Path,
     name: str,
     oracle_file: Path | None = None,
+    dev_mode: bool = False,
 ) -> Iterator[Path]:
-    """Start a fresh server with the step timer on; yield its steps.jsonl path."""
+    """Start a fresh server with the step timer on; yield its steps.jsonl path.
+    dev_mode enables vLLM's development endpoints (/reset_prefix_cache)."""
     steps = out / f"{name}.steps.jsonl"
     steps.unlink(missing_ok=True)
     env = dict(os.environ, VLLM_STEP_TIMING_PATH=str(steps.resolve()))
+    if dev_mode:
+        env["VLLM_SERVER_DEV_MODE"] = "1"
     if args.step_timing_hook:
         hook = str(HERE / "step_timing_hook")
         env["PYTHONPATH"] = os.pathsep.join(filter(None, [hook, env.get("PYTHONPATH")]))
@@ -540,6 +544,94 @@ def running_server(
         yield steps
     finally:
         stop(server)
+
+
+def reset_prefix_cache(port: int, attempts: int = 10) -> None:
+    """Empty the server's prefix cache between runs on a reused server, so a
+    run cannot skip prefills cached by the one before. Retries while blocks
+    are still being released."""
+    for _ in range(attempts):
+        request = urllib.request.Request(
+            f"http://127.0.0.1:{port}/reset_prefix_cache", method="POST", data=b""
+        )
+        try:
+            with urllib.request.urlopen(request, timeout=30) as resp:
+                if json.loads(resp.read() or b"{}").get("success", True):
+                    print("prefix cache reset", flush=True)
+                    return
+        except OSError as error:
+            raise SystemExit(
+                f"could not reset the prefix cache ({error}); rerun with --fresh-server"
+            ) from error
+        time.sleep(2)
+    raise SystemExit("prefix cache still busy after retries; rerun with --fresh-server")
+
+
+def preemption_delta(before: str, after: str) -> str:
+    """Preemptions during one run on a reused server (the counter is cumulative)."""
+    try:
+        delta = float(after) - float(before)
+    except ValueError:
+        return "unknown"
+    return str(int(delta)) if delta.is_integer() else str(delta)
+
+
+@contextlib.contextmanager
+def server_session(
+    args: argparse.Namespace,
+    model_dir: Path,
+    max_num_seqs: int,
+    out: Path,
+    session: str,
+    rows: list[dict],
+    fresh: bool,
+) -> Iterator[Callable[[str, Path, list[str], list[str]], dict]]:
+    """Yield run(name, workload, traffic, metadata) -> dict for a series of
+    runs with the same server configuration (e.g. one rate sweep).
+
+    fresh=True starts a new server for every run (run_once). Otherwise one
+    server, logged as <session>.server.log, serves every run: its prefix
+    cache is reset before each run and preemptions are counted per run, which
+    saves the 1.5-2 minutes of server start per run. A run's step timings
+    then share <session>.steps.jsonl."""
+    if fresh:
+        yield lambda name, workload, traffic, metadata: run_once(
+            args, model_dir, out, name, workload, rows, max_num_seqs, traffic, metadata
+        )
+        return
+    version = record_environment(out, session)
+    oracle_file = None
+    if args.sched == "lease-oracle":
+        oracle_file = write_oracle_lookup(out / f"{session}.oracle.json", rows)
+    with running_server(
+        args, model_dir, max_num_seqs, out, session, oracle_file, dev_mode=True
+    ) as steps:
+
+        def run(name: str, workload: Path, traffic: list[str], metadata: list[str]) -> dict:
+            print(f"=== {name} (server {session}) ===", flush=True)
+            reset_prefix_cache(args.port)
+            before = count_preemptions(args.port)
+            labels = [
+                *metadata,
+                f"scheduler={mode_label(args)}",
+                f"vllm_version={version}",
+                f"server={session}",
+            ]
+            run_tee(
+                bench_command(args, model_dir, workload, out, name, labels) + traffic,
+                out / f"{name}.bench.log",
+            )
+            preempt = preemption_delta(before, count_preemptions(args.port))
+            print(f"preemptions: {preempt}")
+            (out / f"{name}.preemptions.txt").write_text(f"preemptions: {preempt}\n")
+            return {
+                "result": json.loads((out / f"{name}.json").read_text()),
+                "preemptions": preempt,
+                "vllm_version": version,
+                "steps": steps,
+            }
+
+        yield run
 
 
 def run_once(
@@ -754,8 +846,9 @@ def add_poisson_args(parser: argparse.ArgumentParser, rates: list[float], durati
         type=float,
         nargs="+",
         default=rates,
-        help="mean requests/s; one fresh server per rate",
+        help="mean requests/s",
     )
+    add_session_args(parser)
     parser.add_argument(
         "--burstiness",
         type=float,
@@ -776,6 +869,15 @@ def add_poisson_args(parser: argparse.ArgumentParser, rates: list[float], durati
     parser.add_argument("--max-num-seqs", type=int, default=16)
     parser.add_argument("--seed", type=int, default=42, help="workload and arrival seed")
     parser.add_argument("--dataset", type=Path, default=DEFAULT_DATASET)
+
+
+def add_session_args(parser: argparse.ArgumentParser) -> None:
+    parser.add_argument(
+        "--fresh-server",
+        action="store_true",
+        help="start a new server for every rate instead of reusing one "
+        "(with its prefix cache reset between rates)",
+    )
 
 
 def requests_for(args: argparse.Namespace, rate: float) -> int:
@@ -872,9 +974,10 @@ def poisson_sweep(
     columns=DEFAULT_COLUMNS,
     output_flags: list[str] | None = None,
 ) -> dict[str, dict]:
-    """Run `rows` at every rate in args.rates (fresh server each), then
-    summarize per class. Each rate sends requests_for(args, rate) requests,
-    a prefix of the same seeded order. By default each request generates
+    """Run `rows` at every rate in args.rates, then summarize per class. One
+    server serves the whole sweep (prefix cache reset between rates) unless
+    --fresh-server. Each rate sends requests_for(args, rate) requests, a
+    prefix of the same seeded order. By default each request generates
     exactly its row's `output_tokens`; pass output_flags to change that (e.g.
     natural EOS)."""
     if output_flags is None:
@@ -885,42 +988,48 @@ def poisson_sweep(
         out / "workloads" / f"{workload_spec}-n{len(rows)}-s{args.seed}.jsonl", rows
     )
     records = {}
-    for rate in args.rates:
-        name = f"{eval_name}-r{rate:g}-{mode_label(args)}{tag_suffix(args)}"
-        n = requests_for(args, rate)
-        traffic = output_flags + count_flags(n, args.seed) + [
-            "--request-rate", f"{rate:g}", "--burstiness", f"{args.burstiness:g}",
-        ]  # fmt: skip
-        metadata = [
-            f"eval={eval_name}",
-            f"workload={workload_spec}",
-            f"dataset={args.dataset}",
-            f"num_prompts={n}",
-            f"seed={args.seed}",
-            f"request_rate={rate:g}",
-            f"burstiness={args.burstiness:g}",
-            f"max_num_seqs={args.max_num_seqs}",
-        ]
-        run = run_once(
-            args, model_dir, out, name, workload, rows, args.max_num_seqs, traffic, metadata
-        )
-        records[name] = {
-            "eval": eval_name,
-            "workload": str(workload),
-            "dataset": str(args.dataset),
-            "rate": rate,
-            "burstiness": args.burstiness,
-            "scheduler": mode_label(args),
-            "preemptions": run["preemptions"],
-            "vllm_version": run["vllm_version"],
-            "summary": summarize_by(run["result"], class_of),
-        }
-        (out / f"{name}.summary.json").write_text(json.dumps(records[name], indent=2) + "\n")
-        plot(out / f"{name}.json", out / "plots" / name)
+    session = f"{eval_name}-sweep-{mode_label(args)}{tag_suffix(args)}"
+    with server_session(
+        args, model_dir, args.max_num_seqs, out, session, rows, args.fresh_server
+    ) as run_rate:
+        for rate in args.rates:
+            name = f"{eval_name}-r{rate:g}-{mode_label(args)}{tag_suffix(args)}"
+            n = requests_for(args, rate)
+            traffic = output_flags + count_flags(n, args.seed) + [
+                "--request-rate", f"{rate:g}", "--burstiness", f"{args.burstiness:g}",
+            ]  # fmt: skip
+            metadata = [
+                f"eval={eval_name}",
+                f"workload={workload_spec}",
+                f"dataset={args.dataset}",
+                f"num_prompts={n}",
+                f"seed={args.seed}",
+                f"request_rate={rate:g}",
+                f"burstiness={args.burstiness:g}",
+                f"max_num_seqs={args.max_num_seqs}",
+            ]
+            run = run_rate(name, workload, traffic, metadata)
+            records[name] = _sweep_record(args, eval_name, workload, rate, run, class_of)
+            (out / f"{name}.summary.json").write_text(json.dumps(records[name], indent=2) + "\n")
+            plot(out / f"{name}.json", out / "plots" / name)
     print()
     print_class_table(records, columns)
     print(f"\nwrote {write_class_summary(out)}")
     return records
+
+
+def _sweep_record(args, eval_name, workload, rate, run, class_of) -> dict:
+    return {
+        "eval": eval_name,
+        "workload": str(workload),
+        "dataset": str(args.dataset),
+        "rate": rate,
+        "burstiness": args.burstiness,
+        "scheduler": mode_label(args),
+        "preemptions": run["preemptions"],
+        "vllm_version": run["vllm_version"],
+        "summary": summarize_by(run["result"], class_of),
+    }
 
 
 def serves_fork() -> bool:
