@@ -1,0 +1,69 @@
+{
+  "summary_csv": "/home/ubuntu/ese6800/predbatch/runs/async-compare-n50/plots/summary.csv",
+  "length_statistics": [
+    {
+      "label": "fcfs-reference",
+      "output_cap": 2048,
+      "successful_outputs_measured": 50,
+      "cap_hit_count": 0,
+      "cap_hit_fraction": 0.0,
+      "min_output_tokens": 13.0,
+      "mean_output_tokens": 281.82,
+      "p50_output_tokens": 234.5,
+      "p95_output_tokens": 660.3999999999999,
+      "max_output_tokens": 985.0
+    },
+    {
+      "label": "fcfs-async",
+      "output_cap": 2048,
+      "successful_outputs_measured": 50,
+      "cap_hit_count": 0,
+      "cap_hit_fraction": 0.0,
+      "min_output_tokens": 13.0,
+      "mean_output_tokens": 280.08,
+      "p50_output_tokens": 234.5,
+      "p95_output_tokens": 658.2499999999999,
+      "max_output_tokens": 985.0
+    },
+    {
+      "label": "lease-mlp",
+      "output_cap": 2048,
+      "successful_outputs_measured": 50,
+      "cap_hit_count": 0,
+      "cap_hit_fraction": 0.0,
+      "min_output_tokens": 13.0,
+      "mean_output_tokens": 282.02,
+      "p50_output_tokens": 234.5,
+      "p95_output_tokens": 663.7499999999999,
+      "max_output_tokens": 985.0
+    },
+    {
+      "label": "lease-mlp-async",
+      "output_cap": 2048,
+      "successful_outputs_measured": 50,
+      "cap_hit_count": 0,
+      "cap_hit_fraction": 0.0,
+      "min_output_tokens": 13.0,
+      "mean_output_tokens": 272.94,
+      "p50_output_tokens": 234.5,
+      "p95_output_tokens": 597.65,
+      "max_output_tokens": 886.0
+    }
+  ],
+  "plots": [],
+  "notes": {
+    "/home/ubuntu/ese6800/predbatch/runs/async-compare-n50/fcfs-sync.json": [
+      "Cap-hit fraction counts successful measured outputs at or above the configured cap. It is a proxy for possible truncation; saved benchmark arrays do not distinguish EOS from a length stop at the boundary."
+    ],
+    "/home/ubuntu/ese6800/predbatch/runs/async-compare-n50/fcfs-async.json": [
+      "Cap-hit fraction counts successful measured outputs at or above the configured cap. It is a proxy for possible truncation; saved benchmark arrays do not distinguish EOS from a length stop at the boundary."
+    ],
+    "/home/ubuntu/ese6800/predbatch/runs/async-compare-n50/lease-mlp.json": [
+      "Cap-hit fraction counts successful measured outputs at or above the configured cap. It is a proxy for possible truncation; saved benchmark arrays do not distinguish EOS from a length stop at the boundary."
+    ],
+    "/home/ubuntu/ese6800/predbatch/runs/async-compare-n50/lease-mlp-async.json": [
+      "Cap-hit fraction counts successful measured outputs at or above the configured cap. It is a proxy for possible truncation; saved benchmark arrays do not distinguish EOS from a length stop at the boundary."
+    ]
+  },
+  "server_log_scope": null
+}
