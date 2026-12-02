@@ -142,9 +142,19 @@ def fit_mlp(train, validation, mean, scale, device):
     return weights, best_epoch, history
 
 
-def save_head(path, tensors, train, validation, device):
+def save_head(path, tensors, train, validation, device, layer=None):
     first_weight, first_bias, final_weight, final_bias = tensors
     width, hidden_size = first_weight.shape
+    metadata = {
+        "contract_version": "1",
+        "hidden_size": str(hidden_size),
+        "mlp_hidden_size": str(width),
+        "dropout": str(DROPOUT),
+    }
+    if layer is not None:
+        # Serving accepts only contract 1, which means final RMSNorm input. An intermediate-layer
+        # head must be rejected there until the scheduler can supply that block's states.
+        metadata |= {"contract_version": "2", "hidden_layer": str(layer)}
     save_file(
         dict(
             zip(
@@ -154,12 +164,7 @@ def save_head(path, tensors, train, validation, device):
             )
         ),
         path,
-        metadata={
-            "contract_version": "1",
-            "hidden_size": str(hidden_size),
-            "mlp_hidden_size": str(width),
-            "dropout": str(DROPOUT),
-        },
+        metadata=metadata,
     )
     first_weight, first_bias, final_weight, final_bias = (tensor.to(device) for tensor in tensors)
 
@@ -199,6 +204,7 @@ def main():
         raise ValueError("Use a Vicuna NumPy export containing last_token")
     train = load_split(args.data, manifest, "train")
     validation = load_split(args.data, manifest, "validation")
+    layer = manifest.get("hidden_layer")
     args.output.mkdir(parents=True)
 
     weight, bias, mean, scale = fit_ridge(*train, device)
@@ -219,17 +225,21 @@ def main():
         "training_script_sha256": file_sha256(Path(__file__)),
         "seed": SEED,
         "device": str(device),
+        "hidden_layer": layer,
+        "feature_convention": manifest.get("feature_convention"),
         "train_rows": len(train[1]),
         "validation_rows": len(validation[1]),
         "versions": {name: version(name) for name in ("numpy", "torch", "safetensors")},
-        "ridge": save_head(args.output / "ridge.safetensors", ridge, train, validation, device),
+        "ridge": save_head(
+            args.output / "ridge.safetensors", ridge, train, validation, device, layer
+        ),
     }
     write_json(args.output / "summary.json", results)
     weights, epoch, history = fit_mlp(train, validation, mean, scale, device)
     results["mlp"] = {
         "best_epoch": epoch,
         "history": history,
-        **save_head(args.output / "mlp.safetensors", weights, train, validation, device),
+        **save_head(args.output / "mlp.safetensors", weights, train, validation, device, layer),
     }
     write_json(args.output / "summary.json", results)
     print(json.dumps(results, indent=2))
