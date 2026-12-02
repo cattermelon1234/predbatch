@@ -55,6 +55,100 @@ def write_export(folder, keys, lengths, features, layer=None):
     (folder / "manifest.json").write_text(json.dumps(manifest))
 
 
+def write_prepared(folder, splits):
+    """Prepared inputs with one two-turn conversation per entry in `splits`."""
+    from scripts.export_vicuna_lmsys import file_sha256
+
+    folder.mkdir()
+    with (folder / "inputs.jsonl").open("w") as stream:
+        for index, split in enumerate(splits):
+            rows = [
+                {
+                    "conversation_id": str(index),
+                    "message_index": turn,
+                    "split": split,
+                    "prompt_token_count": 2 + 2 * turn,
+                    "response_token_count": 10 * index + turn,
+                    "redacted": False,
+                }
+                for turn in range(2)
+            ]
+            ids = [index + 1, 2, 3, 4]
+            stream.write(json.dumps({"input_ids": ids, "rows": rows}) + "\n")
+    (folder / "manifest.json").write_text(
+        json.dumps(
+            {
+                "schema": "predbatch.vicuna.prepared.v1",
+                "hidden_size": 2,
+                "conversations": len(splits),
+                "rows": {name: 2 * splits.count(name) for name in ("train", "validation")},
+                "inputs_sha256": file_sha256(folder / "inputs.jsonl"),
+            }
+        )
+    )
+
+
+@unittest.skipUnless(importlib.util.find_spec("numpy") is not None, "requires NumPy")
+class SplitSelectionTests(unittest.TestCase):
+    def test_validation_only_extraction_skips_training_forward_passes(self):
+        import numpy as np
+
+        from scripts.build_vicuna_dataset import extract
+
+        seen = []
+
+        def states(batch):
+            for job in batch:
+                seen.append(job["rows"][0]["split"])
+                first = job["input_ids"][0]
+                yield np.array(
+                    [[first, position] for position in range(len(job["input_ids"]))],
+                    dtype=np.float16,
+                )
+
+        splits = ["train", "validation", "train", "train", "validation", "train", "validation"]
+        with tempfile.TemporaryDirectory() as folder:
+            folder = Path(folder)
+            write_prepared(folder / "prepared", splits)
+            extract(folder / "prepared", folder / "full", 2, {}, states)
+            seen.clear()
+            calls = 0
+
+            def fail_once(batch):
+                nonlocal calls
+                calls += 1
+                if calls == 2:
+                    raise RuntimeError("simulated interruption")
+                return states(batch)
+
+            with self.assertRaisesRegex(RuntimeError, "simulated"):
+                extract(
+                    folder / "prepared", folder / "val", 1, {}, fail_once, splits=["validation"]
+                )
+            extract(folder / "prepared", folder / "val", 1, {}, states, splits=["validation"])
+            self.assertNotIn("train", seen)
+            self.assertEqual(len(seen), 4)  # first attempt's batch, then the remaining three
+            manifest = json.loads((folder / "val" / "manifest.json").read_text())
+            self.assertEqual(list(manifest["splits"]), ["validation"])
+            self.assertEqual(manifest["extracted_splits"], ["validation"])
+            self.assertEqual(
+                {path.name for path in (folder / "val").iterdir()},
+                {
+                    "manifest.json",
+                    "SHA256SUMS",
+                    "progress.json",
+                    "validation_labels.csv",
+                    "validation_last_token.npy",
+                },
+            )
+            for name in ("validation_labels.csv", "validation_last_token.npy"):
+                self.assertEqual(
+                    (folder / "val" / name).read_bytes(), (folder / "full" / name).read_bytes()
+                )
+            with self.assertRaisesRegex(ValueError, "Choose splits"):
+                extract(folder / "prepared", folder / "bad", 1, {}, states, splits=["test"])
+
+
 @unittest.skipUnless(HAS_TORCH, "requires torch, transformers, and safetensors")
 class LayerHeadTests(unittest.TestCase):
     def test_truncated_encoder_matches_full_model_block_output_with_padding(self):

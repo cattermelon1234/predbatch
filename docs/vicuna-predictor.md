@@ -73,8 +73,16 @@ use a small batch size:
 python -m scripts.build_vicuna_dataset extract --layer 20 --batch-size 4 \
   --input data/vicuna-prepared --output data/vicuna-layer20
 python -m scripts.train_vicuna_full --data data/vicuna-layer20 --output runs/vicuna-heads-layer20
+```
+
+To score the existing final-layer head on the same rows, extract its features for the
+validation split only. Training conversations are skipped without a forward pass:
+
+```bash
+python -m scripts.build_vicuna_dataset extract --splits validation \
+  --input data/vicuna-prepared --output data/vicuna-final-validation
 python -m scripts.compare_vicuna_heads \
-  --baseline-data data/vicuna-last-token \
+  --baseline-data data/vicuna-final-validation \
   --baseline-checkpoint models/vicuna-length-predictor/mlp128.safetensors \
   --candidate-data data/vicuna-layer20 \
   --candidate-checkpoint runs/vicuna-heads-layer20/mlp.safetensors \

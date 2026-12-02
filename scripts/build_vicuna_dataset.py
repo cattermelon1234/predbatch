@@ -172,7 +172,8 @@ def initialize(prepared, staging, manifest):
             writer.writeheader()
         for job in jobs(prepared):
             for row in job["rows"]:
-                writers[row["split"]].writerow(row)
+                if row["split"] in writers:
+                    writers[row["split"]].writerow(row)
     for info in manifest["splits"].values():
         for name, filename in info["features"].items():
             matrix = np.lib.format.open_memmap(
@@ -183,7 +184,10 @@ def initialize(prepared, staging, manifest):
             )
             matrix.flush()
     write_json(staging / "manifest.json", manifest)
-    write_json(staging / "progress.json", {"conversations": 0, "rows": dict.fromkeys(SPLITS, 0)})
+    write_json(
+        staging / "progress.json",
+        {"conversations": 0, "rows": dict.fromkeys(manifest["splits"], 0)},
+    )
 
 
 def layer_convention(layer):
@@ -192,7 +196,16 @@ def layer_convention(layer):
     return f"Residual stream after decoder block {layer} within the prompt, without normalization"
 
 
-def extract(prepared, output, batch_size, runtime, encode, features=DEFAULT_FEATURES, layer=None):
+def extract(
+    prepared,
+    output,
+    batch_size,
+    runtime,
+    encode,
+    features=DEFAULT_FEATURES,
+    layer=None,
+    splits=None,
+):
     source = json.loads((prepared / "manifest.json").read_text())
     if source.get("schema") != PREPARED_SCHEMA:
         raise ValueError("Run prepare to create a single inputs.jsonl for extraction")
@@ -205,7 +218,11 @@ def extract(prepared, output, batch_size, runtime, encode, features=DEFAULT_FEAT
         for name, axes in FEATURE_AXES.items()
         if name in features
     }
-    counts = source["rows"]
+    if splits is not None and (not splits or set(splits) - source["rows"].keys()):
+        raise ValueError(f"Choose splits from {sorted(source['rows'])}")
+    counts = {
+        split: count for split, count in source["rows"].items() if splits is None or split in splits
+    }
     manifest = {
         **source,
         "schema": FEATURE_SCHEMA,
@@ -228,6 +245,8 @@ def extract(prepared, output, batch_size, runtime, encode, features=DEFAULT_FEAT
     if layer is not None:
         # Omitted for final-layer exports so existing manifests still resume and match.
         manifest["hidden_layer"] = layer
+    if splits is not None:
+        manifest["extracted_splits"] = sorted(counts)
     output.parent.mkdir(parents=True, exist_ok=True)
     with output.with_name(output.name + ".lock").open("a") as lock:
         fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
@@ -266,9 +285,19 @@ def extract(prepared, output, batch_size, runtime, encode, features=DEFAULT_FEAT
                 f"Committed {cursor:,} conversations, {sum(positions.values()):,} rows", flush=True
             )
 
-        for batch_index in range((source["conversations"] - cursor + batch_size - 1) // batch_size):
-            batch = list(islice(pending, batch_size))
-            activations = encode(batch)
+        batches = 0
+        while True:
+            # Conversations without a selected split are skipped without a forward pass.
+            batch, consumed = [], 0
+            for job in pending:
+                consumed += 1
+                if any(row["split"] in counts for row in job["rows"]):
+                    batch.append(job)
+                    if len(batch) == batch_size:
+                        break
+            if not consumed:
+                break
+            activations = encode(batch) if batch else ()
             for job, states in zip(batch, activations, strict=True):
                 if (
                     states.shape != (len(job["input_ids"]), source["hidden_size"])
@@ -276,6 +305,8 @@ def extract(prepared, output, batch_size, runtime, encode, features=DEFAULT_FEAT
                 ):
                     raise ValueError("Expected native FP16 token states with the prepared shape")
                 for row in job["rows"]:
+                    if row["split"] not in counts:
+                        continue
                     boundary = row["prompt_token_count"]
                     if not 0 < boundary <= len(states):
                         raise ValueError("Invalid prompt boundary")
@@ -285,8 +316,9 @@ def extract(prepared, output, batch_size, runtime, encode, features=DEFAULT_FEAT
                             raise ValueError(f"Nonfinite values for {name}")
                         arrays[split, name][positions[split]] = value
                     positions[split] += 1
-                cursor += 1
-            if (batch_index + 1) % 8 == 0:
+            cursor += consumed
+            batches += 1
+            if batches % 8 == 0:
                 commit()
         if positions != counts or cursor != source["conversations"]:
             raise ValueError("Extracted counts differ from prepared inputs")
@@ -430,6 +462,13 @@ def main():
         "(default: final RMSNorm through vLLM)",
     )
     extract_args.add_argument(
+        "--splits",
+        choices=SPLITS,
+        nargs="+",
+        default=None,
+        help="Extract only these splits; other conversations get no forward pass (default: all)",
+    )
+    extract_args.add_argument(
         "--features",
         choices=tuple(FEATURE_AXES),
         nargs="+",
@@ -483,7 +522,14 @@ def main():
             return encoder(batch)
 
         extract(
-            args.input, args.output, args.batch_size, runtime, encode, args.features, args.layer
+            args.input,
+            args.output,
+            args.batch_size,
+            runtime,
+            encode,
+            args.features,
+            args.layer,
+            args.splits,
         )
 
 
