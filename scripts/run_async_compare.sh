@@ -6,8 +6,11 @@
 #   PREDICTOR=path/to/other-head.safetensors OUT=runs/async-compare-other \
 #     bash scripts/run_async_compare.sh lease-mlp lease-mlp-async
 #
-# PREDICTOR swaps the head for both lease arms. A layer-20 head (contract 2) is
-# rejected until the fork's predictor can read block-20 states.
+# PREDICTOR swaps the head for every lease arm. A layer-20 head (contract 2,
+# hidden_layer=20) works too; the server reads block-20 states automatically:
+#   PREDICTOR=runs/vicuna-heads-layer20/mlp.safetensors \
+#     OUT=runs/async-compare-n200-layer20 NUM_PROMPTS=200 \
+#     bash scripts/run_async_compare.sh fcfs-async lease-mlp-cutoff-async
 #
 # Arms default to fcfs-sync, fcfs-async, lease-mlp and lease-mlp-async. Every arm uses
 # run_lease_replay.sh's server settings, workload, seed and 2 requests/s, so results
