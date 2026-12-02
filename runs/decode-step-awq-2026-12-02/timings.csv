@@ -1,0 +1,10 @@
+policy,requests_per_batch,timed_output_tokens_per_batch,untraced_repeats,scheduler_calls_per_batch,cpu_schedule_us_per_output_token,host_dispatch_us_per_output_token,cpu_output_update_us_per_output_token,host_group_commit_us_per_output_token,timed_host_calls_us_per_output_token,untraced_wall_us_per_output_token,cpu_stop_check_us_per_output_token,gpu_idle_between_launches_us_per_output_token,gpu_idle_between_launches_percent,gpu_occupied_launches_us_per_output_token,gpu_graph_executions,gpu_standalone_activities,graph_trace_overhead_percent,graph_trace_wall_us_per_output_token
+stock,8,402,3,95,19.421,184.424,9.009,0.0,212.854,2033.848,1.055,238.515,11.57,1823.777,95,2060,1.58,2063.67
+fixed-1,8,402,3,95,19.615,197.131,8.935,29.46,255.141,2086.538,1.068,294.298,13.76,1843.958,95,1853,1.07,2139.491
+fixed-2,8,402,3,50,10.702,106.107,8.134,20.094,145.037,1980.003,0.982,165.155,8.23,1842.694,50,1023,1.06,2009.112
+fixed-4,8,402,3,28,6.16,60.683,7.543,14.841,89.227,1925.209,0.929,102.134,5.24,1846.779,28,618,0.84,1950.073
+fixed-8,8,402,3,17,3.673,37.926,7.29,12.16,61.049,1897.29,0.908,69.395,3.63,1841.771,17,414,0.71,1912.267
+fixed-16,8,402,3,10,2.245,23.091,7.21,10.296,42.842,1879.264,0.906,48.365,2.56,1840.723,10,283,0.55,1890.394
+adaptive-minimum,8,402,3,9,2.131,21.237,7.211,10.199,40.778,1877.817,0.919,43.68,2.31,1844.37,9,265,0.65,1889.544
+adaptive-p10,8,402,3,9,2.17,21.054,7.126,10.069,40.419,1878.648,0.894,43.559,2.31,1842.877,9,265,0.52,1887.829
+adaptive-oracle-minimum,8,402,3,9,2.137,21.145,7.127,10.179,40.588,1877.242,0.887,43.285,2.29,1844.235,9,265,0.66,1888.825

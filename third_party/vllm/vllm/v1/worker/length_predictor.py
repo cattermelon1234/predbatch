@@ -24,6 +24,9 @@ class LengthPredictorConfig:
     oracle_timing: Literal["prefill", "arrival"] = "prefill"
     oracle_length_file: str | None = None
     prediction_log_file: str | None = None
+    starvation_interval_ms: int = 0
+    early_token_bonus: int = 0
+    predictor_disabled: bool = False
 
     @classmethod
     def from_vllm_config(cls, config: "VllmConfig") -> "LengthPredictorConfig | None":
@@ -35,7 +38,16 @@ class LengthPredictorConfig:
         result = cls(**raw)
         if type(result.lease_iterations) is not int or result.lease_iterations <= 0:
             raise ValueError("lease_iterations must be a positive integer")
-        if result.oracle_accuracy is None:
+        for name in ("starvation_interval_ms", "early_token_bonus"):
+            value = getattr(result, name)
+            if type(value) is not int or value < 0:
+                raise ValueError(f"{name} must be a nonnegative integer")
+        if type(result.predictor_disabled) is not bool:
+            raise ValueError("predictor_disabled must be a boolean")
+        if result.predictor_disabled:
+            if result.predictor_checkpoint is not None or result.oracle_accuracy is not None:
+                raise ValueError("A disabled predictor cannot use a checkpoint or oracle")
+        elif result.oracle_accuracy is None:
             if (
                 not isinstance(result.predictor_checkpoint, str)
                 or not result.predictor_checkpoint
@@ -175,7 +187,11 @@ def load_length_predictor(
     config: "VllmConfig", device: torch.device
 ) -> LengthPredictor | None:
     predictor_config = LengthPredictorConfig.from_vllm_config(config)
-    if predictor_config is None or predictor_config.oracle_accuracy is not None:
+    if (
+        predictor_config is None
+        or predictor_config.predictor_disabled
+        or predictor_config.oracle_accuracy is not None
+    ):
         return None
     assert predictor_config.predictor_checkpoint is not None
     return LengthPredictor.load(

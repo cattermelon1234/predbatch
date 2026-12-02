@@ -507,6 +507,127 @@ def plot_comparison(plt, runs: list[Run], output: Path, formats: list[str]) -> l
     return save_figure(plt, figure, output, "run_comparison", formats)
 
 
+DECODE_ARMS = {
+    "stock": ("Stock FCFS", "#475569", "X"),
+    "fixed-1": ("Fixed 1", "#1D4F91", "o"),
+    "fixed-2": ("Fixed 2", "#1D4F91", "s"),
+    "fixed-4": ("Fixed 4", "#1D4F91", "^"),
+    "fixed-8": ("Fixed 8", "#1D4F91", "D"),
+    "fixed-16": ("Fixed 16", "#1D4F91", "P"),
+    "adaptive-conservative": ("MLP conservative", "#16806F", "v"),
+    "adaptive-agreed": ("MLP agreed", "#AE4A15", "*"),
+    "adaptive-aggressive": ("MLP aggressive", "#7E4F97", "h"),
+}
+
+
+def decode_tradeoff_points(runs: list[Run]) -> list[dict]:
+    trials = defaultdict(dict)
+    for run in runs:
+        arm = run.raw.get("decode_arm")
+        rate = number(run.raw.get("request_rate"))
+        seed = run.raw.get("replay_seed")
+        if arm not in DECODE_ARMS or rate is None or rate <= 0 or seed is None:
+            raise ValueError(f"{run.path}: missing decode_arm, finite request_rate or replay_seed")
+        if run.raw.get("failed") != 0 or run.raw.get("completed") != run.raw.get("num_prompts"):
+            raise ValueError(f"{run.path}: tradeoff requires a completed replay")
+        values = (
+            number(run.raw.get("output_throughput")),
+            run.statistic_ms("ttft", "p95"),
+            run.statistic_ms("tpot", "p95"),
+        )
+        if any(value is None for value in values):
+            raise ValueError(f"{run.path}: missing throughput, p95 TTFT or p95 TPOT")
+        if str(seed) in trials[rate, arm]:
+            raise ValueError(f"{run.path}: duplicate request rate, arm and replay seed")
+        trials[rate, arm][str(seed)] = values
+
+    seeds_by_rate = {}
+    points = []
+    for (rate, arm), measurements in sorted(trials.items()):
+        seeds = measurements.keys()
+        if seeds != seeds_by_rate.setdefault(rate, seeds):
+            raise ValueError(f"{rate:g} requests/s: each arm must use the same replay seeds")
+        throughput, ttft, tpot = map(statistics.fmean, zip(*measurements.values(), strict=True))
+        points.append({
+            "offered_requests_per_s": rate,
+            "arm": arm,
+            "replays": len(measurements),
+            "output_tokens_s": throughput,
+            "p95_ttft_ms": ttft,
+            "p95_tpot_ms": tpot,
+        })
+    return points
+
+
+def fixed_frontier(points, x_field: str, *, higher_x: bool):
+    controls = [row for row in points if not row["arm"].startswith("adaptive-")]
+    ordered = sorted(
+        controls, key=lambda row: (
+            -row[x_field] if higher_x else row[x_field],
+            row["p95_ttft_ms"],
+        ),
+    )
+    result = []
+    best_ttft = math.inf
+    for row in ordered:
+        if row["p95_ttft_ms"] < best_ttft:
+            result.append(row)
+            best_ttft = row["p95_ttft_ms"]
+    return result
+
+
+def plot_decode_tradeoff(plt, points: list[dict], output: Path, formats: list[str]) -> list[str]:
+    from matplotlib.lines import Line2D
+
+    rates = sorted({row["offered_requests_per_s"] for row in points})
+    figure, axes = plt.subplots(len(rates), 2, figsize=(12.5, 3.35 * len(rates) + 1.2),
+                               squeeze=False)
+    panels = (
+        ("output_tokens_s", "Achieved output tokens / second", True),
+        ("p95_tpot_ms", "p95 time per output token (ms)", False),
+    )
+    for rate, row_axes in zip(rates, axes, strict=True):
+        rows = [row for row in points if row["offered_requests_per_s"] == rate]
+        for axis, (x_field, x_title, higher_x) in zip(row_axes, panels, strict=True):
+            frontier = fixed_frontier(rows, x_field, higher_x=higher_x)
+            if len(frontier) > 1:
+                axis.plot(
+                    [row[x_field] for row in frontier],
+                    [row["p95_ttft_ms"] for row in frontier],
+                    linestyle="--", color="#64748B", linewidth=1.2, zorder=1,
+                )
+            for row in rows:
+                _, color, marker = DECODE_ARMS[row["arm"]]
+                axis.scatter(
+                    row[x_field], row["p95_ttft_ms"], marker=marker, color=color,
+                    s=70 if marker != "*" else 117, edgecolors="white", linewidths=.45,
+                    zorder=2,
+                )
+            axis.set_title(f"{rate:g} offered requests / second")
+            axis.set_xlabel(x_title)
+            axis.set_ylabel("p95 time to first token (ms)")
+            axis.grid(alpha=.23)
+            axis.margins(x=.11, y=.16)
+
+    observed = {row["arm"] for row in points}
+    legend = [
+        Line2D([], [], marker=marker, color=color, linestyle="none", label=label)
+        for arm, (label, color, marker) in DECODE_ARMS.items() if arm in observed
+    ]
+    legend.append(Line2D([], [], color="#64748B", linestyle="--", label="Fixed frontier"))
+    figure.suptitle("Decode scheduling throughput and latency", fontsize=16)
+    figure.legend(handles=legend, loc="upper center", bbox_to_anchor=(.5, .965),
+                  ncols=5, frameon=False)
+    figure.set_layout_engine("tight", rect=(0, 0, 1, 1 - 1.1 / figure.get_figheight()))
+    paths = []
+    for suffix in formats:
+        path = output / f"decode_tradeoff.{suffix}"
+        figure.savefig(path, dpi=180, bbox_inches="tight")
+        paths.append(str(path))
+    plt.close(figure)
+    return paths
+
+
 def plot_server(plt, rows: list[dict], output: Path, formats: list[str], engine: int) -> list[str]:
     figure, axes = plt.subplots(3, 1, figsize=(12, 9), sharex=True)
     times = [row["elapsed_s"] for row in rows]
@@ -562,8 +683,13 @@ def main(argv=None) -> None:
         "--formats", nargs="+", choices=("png", "svg", "pdf"), default=["png", "svg"]
     )
     parser.add_argument("--max-timeline-requests", type=int, default=60)
-    parser.add_argument(
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument(
         "--summary-only", action="store_true", help="write CSV without importing Matplotlib"
+    )
+    mode.add_argument(
+        "--decode-tradeoff", action="store_true",
+        help="plot throughput/TTFT and TPOT/TTFT for tagged decode step replays",
     )
     args = parser.parse_args(argv)
     if args.labels and len(args.labels) != len(args.results):
@@ -597,6 +723,12 @@ def main(argv=None) -> None:
         args.output.mkdir(parents=True, exist_ok=True)
         write_csv(args.output / "summary.csv", [summary_row(run) for run in runs])
         artifacts = []
+        if args.decode_tradeoff:
+            points = decode_tradeoff_points(runs)
+            write_csv(args.output / "decode_tradeoff_points.csv", points)
+            artifacts = plot_decode_tradeoff(plt, points, args.output, args.formats)
+            print("\n".join(artifacts))
+            return
         for i, run in enumerate(runs):
             directory = (
                 args.output if len(runs) == 1 else args.output / f"{i + 1:02d}-{run.path.stem}"

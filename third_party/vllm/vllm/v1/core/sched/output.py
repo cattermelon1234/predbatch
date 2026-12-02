@@ -27,6 +27,7 @@ if TYPE_CHECKING:
     from vllm.sampling_params import SamplingParams
     from vllm.v1.core.kv_cache_utils import KVCacheBlockCopy
     from vllm.v1.request import Request
+    from vllm.v1.worker.gpu.decode_step_groups import DecodeStepGroup
 else:
     AuxOutputConnectorMetadata = object
     ECConnectorMetadata = object
@@ -320,6 +321,9 @@ class SchedulerOutput:
 
     # CoW copies to apply after zeroing new blocks and before forward.
     kv_cache_block_copies: list[KVCacheBlockCopy] | None = None
+
+    decode_step_group: "DecodeStepGroup | None" = None
+    decode_block_table_resets: set[str] = field(default_factory=set)
 
     # Scheduler-local; always None by the time this reaches a worker.
     kv_connector_block_state: KVConnectorBlockState | None = None

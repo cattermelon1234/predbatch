@@ -65,6 +65,13 @@ bash serving_tests/run_suite.sh
 Edit `FLAGS` at the top of the script to change the scheduler (for example
 `--sched lease-mlp`). Don't switch branches on the node while it runs.
 
+For the lease scheduler's natural-lengths sweep, plus curves against the FCFS
+baseline, there is one command:
+
+```bash
+bash serving_tests/run_natural_lease_mlp.sh
+```
+
 ## Schedulers (every evaluation)
 
 | Option | Scheduler |

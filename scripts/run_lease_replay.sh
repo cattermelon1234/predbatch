@@ -7,6 +7,7 @@
 #   bash scripts/run_lease_replay.sh            # all configs
 #   bash scripts/run_lease_replay.sh lease-80   # just one
 #   bash scripts/run_lease_replay.sh fcfs-sync lease-mlp lease-80
+#   bash scripts/run_lease_replay.sh lease-mlp-aging lease-mlp-early lease-mlp-aging-early
 # PREDICTOR overrides the MLP checkpoint used by lease-mlp.
 # Override VLLM_FORK to use a separate checkout during migration.
 # Bootstrap a reference with fcfs-sync, then set BASELINE to its saved JSON.
@@ -44,7 +45,8 @@ if (($#)); then CONFIGS=("$@"); else CONFIGS=(fcfs-sync lease-100 lease-80 lease
 for name in "${CONFIGS[@]}"; do
   case "$name" in
     fcfs-sync|lease-100|lease-80|lease-50) ;;
-    lease-mlp)
+    lease-fcfs-2|lease-fcfs-4|lease-fcfs-8|lease-fcfs-16|lease-fcfs-32) ;;
+    lease-mlp|lease-mlp-aging|lease-mlp-early|lease-mlp-aging-early|lease-sjf-whole|lease-adaptive-*)
       [[ -f "$PREDICTOR" ]] || { echo "Missing predictor checkpoint: $PREDICTOR" >&2; exit 1; } ;;
     *) echo "unknown config $name" >&2; exit 1 ;;
   esac
@@ -100,13 +102,38 @@ sha256sum "$DATASET" > "$OUT/dataset.sha256"
 nvidia-smi > "$OUT/nvidia-smi.txt"
 
 for name in "${CONFIGS[@]}"; do
+  if [[ "${REPLAY_RESUME:-0}" = 1 && -f "$OUT/$name.json" ]] &&
+     python - "$OUT/$name.json" "$name" <<'PY_RESUME'
+import json
+import sys
+try:
+    with open(sys.argv[1]) as file:
+        result = json.load(file)
+    complete = (
+        result["scheduler"] == sys.argv[2] and result["completed"] == 200
+        and result.get("failed", 0) == 0 and result["duration"] > 0
+        and result["request_rate"] == 2.0 and int(result["output_cap"]) == 2048
+    )
+except (OSError, ValueError, KeyError, TypeError):
+    complete = False
+sys.exit(not complete)
+PY_RESUME
+  then
+    echo "=== $name (completed result) ==="
+    continue
+  fi
+
+  acc=""
+  starvation_interval_ms=0
+  early_token_bonus=0
+  case_lease_iters="$LEASE_ITERS"
   case "$name" in
-    fcfs-sync) acc="" ;;
     lease-100) acc=1.0 ;;
     lease-80) acc=0.8 ;;
     lease-50) acc=0.5 ;;
-    lease-mlp) acc="" ;;
-    *) echo "unknown config $name" >&2; exit 1 ;;
+    lease-mlp-aging) starvation_interval_ms=10 ;;
+    lease-mlp-early) early_token_bonus=1000000 ;;
+    lease-mlp-aging-early) starvation_interval_ms=10; early_token_bonus=1000000 ;;
   esac
   extra=()
   prediction_log="$OUT/$name.predictions.jsonl"
@@ -141,10 +168,18 @@ PY
       --scheduler-cls vllm.v1.core.sched.length_aware_scheduler.LengthAwareScheduler
       --additional-config "{\"length_aware_scheduler\":{\"lease_iterations\":$LEASE_ITERS,\"oracle_accuracy\":$acc,\"oracle_seed\":$ORACLE_SEED,\"oracle_length_file\":\"$ORACLE_FILE\",\"prediction_log_file\":\"$prediction_log\"}}"
     )
-  elif [[ "$name" = lease-mlp ]]; then
+  elif [[ "$name" = lease-fcfs-* || "$name" = lease-sjf-whole || "$name" = lease-adaptive-* ]]; then
+    case_lease_iters=0
+    if [[ "$name" = lease-fcfs-* ]]; then case_lease_iters="${name##*-}"; fi
+    case_config=$(python scripts/lease_sweep.py "$name" "$PREDICTOR" "$prediction_log")
+    extra=(
+      --scheduler-cls vllm.v1.core.sched.lease_sweep_scheduler.LeaseSweepScheduler
+      --additional-config "$case_config"
+    )
+  elif [[ "$name" = lease-mlp* ]]; then
     extra=(
       --scheduler-cls vllm.v1.core.sched.length_aware_scheduler.LengthAwareScheduler
-      --additional-config "{\"length_aware_scheduler\":{\"lease_iterations\":$LEASE_ITERS,\"predictor_checkpoint\":\"$PREDICTOR\",\"prediction_log_file\":\"$prediction_log\"}}"
+      --additional-config "{\"length_aware_scheduler\":{\"lease_iterations\":$LEASE_ITERS,\"predictor_checkpoint\":\"$PREDICTOR\",\"starvation_interval_ms\":$starvation_interval_ms,\"early_token_bonus\":$early_token_bonus,\"prediction_log_file\":\"$prediction_log\"}}"
     )
   fi
 
@@ -192,6 +227,8 @@ PY
     --percentile-metrics ttft,tpot,itl,e2el \
     --metric-percentiles 50,95,99 \
     --metadata "output_cap=$CAP" "scheduler=$name" cache_protocol=fresh_server \
+      "lease_iterations=$case_lease_iters" "starvation_interval_ms=$starvation_interval_ms" \
+      "early_token_bonus=$early_token_bonus" \
     --save-result --save-detailed \
     --result-dir "$OUT" --result-filename "$name.json" \
     2>&1 | tee "$OUT/$name.bench.log"
@@ -210,10 +247,12 @@ PY
   fi
 done
 
-runs=(); labels=()
+runs=(); labels=(); sweep_cases=(); plot_flags=()
 if [[ -f "$BASELINE" ]]; then runs+=("$BASELINE"); labels+=(fcfs-reference); fi
-for name in fcfs-sync lease-mlp lease-100 lease-80 lease-50; do
+while IFS= read -r arm; do sweep_cases+=("$arm"); done < <(python scripts/lease_sweep.py)
+for name in fcfs-sync lease-mlp lease-mlp-aging lease-mlp-early lease-mlp-aging-early lease-100 lease-80 lease-50 "${sweep_cases[@]}"; do
   [[ "$OUT/$name.json" = "$BASELINE" ]] && continue
   [[ -f "$OUT/$name.json" ]] && runs+=("$OUT/$name.json") && labels+=("$name")
 done
-python scripts/plot_vllm_results.py "${runs[@]}" --labels "${labels[@]}" --output "$OUT/plots"
+if [[ "${REPLAY_SUMMARY_ONLY:-0}" = 1 ]]; then plot_flags+=(--summary-only); fi
+python scripts/plot_vllm_results.py "${runs[@]}" --labels "${labels[@]}" --output "$OUT/plots" ${plot_flags[@]+"${plot_flags[@]}"}

@@ -10009,7 +10009,7 @@ def test_ec_eviction_published_when_no_tokens_are_scheduled():
     ]
 
 
-@pytest.mark.parametrize("replacement", ["unseen", "shorter", "longer"])
+@pytest.mark.parametrize("replacement", ["unseen", "shorter", "longer", "early"])
 def test_length_aware_lease_protects_decode_then_reconsiders(replacement):
     """Only completed decode work earns lease service; probes can replace expiry."""
     scheduler = create_scheduler(
@@ -10020,6 +10020,7 @@ def test_length_aware_lease_protects_decode_then_reconsiders(replacement):
             "length_aware_scheduler": {
                 "lease_iterations": 2,
                 "predictor_checkpoint": "unused.safetensors",
+                "early_token_bonus": 1_000_000 if replacement == "early" else 0,
             }
         },
     )
@@ -10068,6 +10069,50 @@ def test_length_aware_lease_protects_decode_then_reconsiders(replacement):
         complete(output, {incumbent.request_id: 1.0})
         assert incumbent.predicted_total_output_tokens == 16
         assert incumbent.lease_decode_steps == 0
+
+
+def test_length_aware_waiting_time_resets_only_when_scheduled():
+    """A request earns one point per complete interval and loses it on service."""
+    scheduler = create_scheduler(
+        model="vllm/tiny-random-LlamaForCausalLM",
+        max_num_seqs=1,
+        scheduler_cls=LengthAwareScheduler,
+        additional_config={
+            "length_aware_scheduler": {
+                "predictor_checkpoint": "unused.safetensors",
+                "starvation_interval_ms": 10,
+                "early_token_bonus": 1_000_000,
+            }
+        },
+    )
+    running, waiting = create_requests(num_requests=2, num_tokens=4, max_tokens=32)
+    scheduler.add_request(running)
+    output = scheduler.schedule()
+    scheduler.add_request(waiting)
+    waiting_since = scheduler.unscheduled_since_ns[waiting.request_id]
+    assert scheduler._score(waiting, waiting_since + 9_999_999)[0] == 32 - 1_000_000
+    assert scheduler._score(waiting, waiting_since + 10_000_000)[0] == 31 - 1_000_000
+
+    scheduler.update_from_output(
+        output,
+        ModelRunnerOutput(
+            req_ids=[running.request_id],
+            sampled_token_ids=[[42]],
+            predicted_total_output_tokens={running.request_id: 16.0},
+        ),
+    )
+    running_resumed_at = scheduler.unscheduled_since_ns[running.request_id]
+    assert running_resumed_at >= waiting_since
+    assert scheduler._score(running, running_resumed_at)[0] == 15 - 1_000_000
+    scheduler.update_from_output(
+        scheduler.schedule(),
+        ModelRunnerOutput(req_ids=[running.request_id], sampled_token_ids=[[42]]),
+    )
+    running_resumed_at = scheduler.unscheduled_since_ns[running.request_id]
+    assert scheduler._score(running, running_resumed_at)[0] == 14
+    assert scheduler.unscheduled_since_ns[waiting.request_id] == waiting_since
+    scheduler.finish_requests(waiting.request_id, RequestStatus.FINISHED_ABORTED)
+    assert waiting.request_id not in scheduler.unscheduled_since_ns
 
 
 def test_length_aware_prediction_log_joins_prompt_to_actual_length(tmp_path):

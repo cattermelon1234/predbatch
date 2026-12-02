@@ -68,6 +68,9 @@ or on stock vLLM. See [serving evaluations](docs/serving-tests.md).
 python serving_tests/output_lengths.py --sync --sched lease-oracle
 ```
 
+See [INT4 grouped-decode experiments](docs/quantized-decode.md) for the nine-policy
+replay, timing profiles, and reproduction commands.
+
 ## Plot benchmark results
 
 Copy the updated standalone plot script to the node, then use the JSON saved by `--save-result --save-detailed`:

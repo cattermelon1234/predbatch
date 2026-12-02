@@ -131,9 +131,17 @@ from vllm.v1.worker.gpu.cudagraph_utils import (
 from vllm.v1.worker.gpu.cudagraph_utils import (
     profile_cudagraph_memory as _profile_cudagraph_memory,
 )
+from vllm.v1.worker.gpu.decode_step_groups import (
+    MAX_STEPS,
+    require_device_early_return,
+)
 from vllm.v1.worker.gpu.dp_utils import DPSyncState, dispatch_cg_and_sync_dp
 from vllm.v1.worker.gpu.ec_connector import get_ec_connector
 from vllm.v1.worker.gpu.eplb_utils import EPLBController, step_eplb_after
+from vllm.v1.worker.gpu.greedy_decode_graph import (
+    GreedyDecodeGraph,
+    InFlightDecodeGroup,
+)
 from vllm.v1.worker.gpu.input_batch import (
     InputBatch,
     InputBuffers,
@@ -215,6 +223,21 @@ class GPUModelRunner(LoRAModelRunnerMixin):
     def __init__(self, vllm_config: VllmConfig, device: torch.device):
         self.vllm_config = vllm_config
         self.length_predictor: LengthPredictor | None = None
+        options = vllm_config.additional_config
+        grouped_decode = (
+            options.get("decode_step_groups") if isinstance(options, dict) else None
+        )
+        self.decode_group_library = (
+            require_device_early_return() if grouped_decode is not None else None
+        )
+        self.decode_group_capacity = (
+            vllm_config.model_config.max_model_len
+            if grouped_decode and (
+                grouped_decode.get("eos_only") or grouped_decode.get("batch_statistic")
+            )
+            else MAX_STEPS
+        )
+        self.decode_groups: dict[tuple, GreedyDecodeGraph] = {}
         self.length_feature_collector: PromptFeatureCollector | None = None
         self.model_config = vllm_config.model_config
         self.cache_config = vllm_config.cache_config
@@ -1393,7 +1416,9 @@ class GPUModelRunner(LoRAModelRunnerMixin):
             num_computed_tokens_np[req_index] = num_computed_tokens
             if req_new_block_ids is not None:
                 self.block_tables.append_block_ids(
-                    req_index, req_new_block_ids, overwrite=False
+                    req_index,
+                    req_new_block_ids,
+                    overwrite=req_id in scheduler_output.decode_block_table_resets,
                 )
 
         # Update CPU num_computed_prefill_tokens.
@@ -1881,7 +1906,7 @@ class GPUModelRunner(LoRAModelRunnerMixin):
         context_len: int = 0,
         valid_dummy_state_slots: bool = False,
         randomize_inputs: bool = False,
-    ) -> ModelRunnerOutput | IntermediateTensors | None:
+    ) -> ModelRunnerOutput | InFlightDecodeGroup | IntermediateTensors | None:
         if not dummy_run:
             if self.length_feature_collector is not None:
                 self.length_feature_collector.begin_step(scheduler_output)
@@ -2192,6 +2217,9 @@ class GPUModelRunner(LoRAModelRunnerMixin):
             self.kv_connector.pre_forward(
                 scheduler_output, input_batch, attn_metadata=attn_metadata
             )
+            group = scheduler_output.decode_step_group
+            if group is not None and batch_desc.uniform_token_count == 1:
+                return self.launch_decode_group(batch_desc, input_batch, group)
             model_output = self.cudagraph_manager.run_fullgraph(batch_desc)
         else:
             # For piecewise and eager mode, just call model().
@@ -2288,6 +2316,59 @@ class GPUModelRunner(LoRAModelRunnerMixin):
                 output_intermediate_tensors, model_inputs["positions"]
             )[: input_batch.num_tokens]
         return None
+
+    def launch_decode_group(self, batch_desc, input_batch, group) -> InFlightDecodeGroup:
+        assert self.decode_group_library is not None
+        assert self.cudagraph_manager is not None
+        assert self.block_tables.num_kv_cache_groups == 1
+        assert self.cudagraph_manager.hidden_states is not None
+        requests = len(input_batch.req_ids)
+        replay = group.trace_offsets is not None
+        key = (batch_desc, requests, replay)
+        graph = self.decode_groups.get(key)
+        if graph is None:
+            tables = self.block_tables
+            trace_tokens = None
+            if replay:
+                assert self.sampler is not None
+                assert self.sampler.trace_replay_state is not None
+                trace_tokens = self.sampler.trace_replay_state.trace_token_ids.gpu
+            graph = GreedyDecodeGraph(
+                self.decode_group_library,
+                self.cudagraph_manager.graphs[batch_desc],
+                self.model.compute_logits,
+                self.cudagraph_manager.hidden_states[:requests],
+                self.input_buffers.input_ids[:requests],
+                self.input_buffers.positions[:requests],
+                self.input_buffers.seq_lens[:requests],
+                tables.input_block_tables[0][:requests],
+                tables.slot_mappings[0, :requests],
+                tables.block_sizes[0],
+                capacity=self.decode_group_capacity,
+                trace_tokens=trace_tokens,
+            )
+            self.decode_groups[key] = graph
+
+        req_ids = input_batch.req_ids
+        finished = graph.launch(
+            group.cap,
+            [group.eos_by_request[req_id] for req_id in req_ids],
+            [group.limits_by_request[req_id] for req_id in req_ids],
+            trace_rows=input_batch.idx_mapping if replay else None,
+            trace_offsets=[group.trace_offsets[req_id] for req_id in req_ids] if replay else None,
+        )
+
+        @torch.inference_mode()
+        def commit(steps: int) -> None:
+            one = torch.ones_like(input_batch.idx_mapping, dtype=torch.int32)
+            zero = torch.zeros_like(one)
+            for tokens in graph.tokens[:steps]:
+                self.postprocess_sampled(
+                    input_batch.idx_mapping, tokens[:, None], one, zero,
+                    input_batch.query_start_loc,
+                )
+
+        return InFlightDecodeGroup(req_ids, graph, finished, commit)
 
     @torch.inference_mode()
     @step_eplb_after()
@@ -2590,6 +2671,9 @@ class GPUModelRunner(LoRAModelRunnerMixin):
         if self.aux_output_connector is not None:
             self.aux_output_connector.close()
         set_offloader(None)
+        for graph in self.decode_groups.values():
+            graph.close()
+        self.decode_groups.clear()
         self.cudagraph_manager = None
         self.fast_prefill = None
         self.pooling_runner = None
