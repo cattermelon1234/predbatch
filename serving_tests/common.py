@@ -11,6 +11,7 @@ This module uses only the standard library; vLLM runs in subprocesses.
 import argparse
 import contextlib
 import csv
+import functools
 import json
 import math
 import os
@@ -141,6 +142,54 @@ def bench_command(
     ]  # fmt: skip
 
 
+def script_interpreter(script: Path) -> str | None:
+    """The Python a console script runs on, from its shebang. Handles pip's
+    long-path form (#!/bin/sh, then '''exec' "/path/python" "$0" "$@")."""
+    lines = script.read_bytes()[:1024].decode(errors="replace").splitlines()
+    if not lines or not lines[0].startswith("#!"):
+        return None
+    parts = lines[0][2:].split()
+    if parts and Path(parts[0]).name.startswith("python"):
+        return parts[0]
+    if len(lines) > 1 and "exec'" in lines[1] and lines[1].count('"') >= 2:
+        return lines[1].split('"')[1]
+    return None
+
+
+@functools.cache
+def vllm_executable() -> str:
+    """Absolute path of `vllm` on PATH, checked to be runnable."""
+    found = shutil.which("vllm")
+    if found is None:
+        raise SystemExit("vllm is not on PATH; activate the serving venv (docs/lambda-node.md)")
+    path = Path(found).resolve()
+    interpreter = script_interpreter(path)
+    if interpreter is not None and not Path(interpreter).exists():
+        raise SystemExit(
+            f"{found} runs on {interpreter}, which does not exist. The venv was probably "
+            "created on another node. Run `bash scripts/setup_node.sh` and "
+            "`source .venv/bin/activate` (docs/lambda-node.md)."
+        )
+    return str(path)
+
+
+@functools.cache
+def vllm_python() -> str:
+    """The Python of the venv that provides `vllm` (it has vLLM and matplotlib),
+    whatever interpreter launched this script."""
+    script = Path(vllm_executable())
+    interpreter = script_interpreter(script)
+    if interpreter is not None:
+        return interpreter
+    sibling = script.parent / "python"
+    return str(sibling) if sibling.exists() else sys.executable
+
+
+def resolve(cmd: list[str]) -> list[str]:
+    """Run `vllm` by absolute path, so later cwd changes cannot break it."""
+    return [vllm_executable(), *cmd[1:]] if cmd and cmd[0] == "vllm" else cmd
+
+
 def capture(cmd: list[str], **kwargs) -> str:
     result = subprocess.run(cmd, capture_output=True, text=True, **kwargs)
     return result.stdout + result.stderr
@@ -150,7 +199,9 @@ def run_tee(cmd: list[str], log: Path) -> None:
     """Run cmd, echoing its output to the console and to log."""
     with (
         log.open("w") as f,
-        subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True) as proc,
+        subprocess.Popen(
+            resolve(cmd), stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True
+        ) as proc,
     ):
         assert proc.stdout is not None
         for line in proc.stdout:
@@ -172,19 +223,17 @@ def record_environment(out: Path, name: str) -> str:
     except FileNotFoundError:
         packages = None
     if packages is None:
-        packages = capture([sys.executable, "-m", "pip", "freeze"])
+        packages = capture([vllm_python(), "-m", "pip", "freeze"])
     (out / f"{name}.environment.txt").write_text(packages)
     (out / f"{name}.nvidia-smi.txt").write_text(capture(["nvidia-smi"]))
 
     # Which vLLM is serving. Run outside the repo: predbatch/vllm shadows imports here.
-    vllm_bin = shutil.which("vllm")
-    if vllm_bin is None:
-        raise SystemExit("vllm is not on PATH; activate the serving venv")
+    vllm_bin = vllm_executable()
     tmp = tempfile.gettempdir()
     version = subprocess.run(
-        ["vllm", "--version"], capture_output=True, text=True, cwd=tmp, check=True
+        [vllm_bin, "--version"], capture_output=True, text=True, cwd=tmp, check=True
     ).stdout.strip()
-    location = capture([sys.executable, "-c", "import vllm; print(vllm.__file__)"], cwd=tmp)
+    location = capture([vllm_python(), "-c", "import vllm; print(vllm.__file__)"], cwd=tmp)
     (out / f"{name}.vllm.txt").write_text(f"{vllm_bin}\n{version}\n{location}")
     return version.splitlines()[-1] if version else "unknown"
 
@@ -196,7 +245,7 @@ def require_fork(args: argparse.Namespace) -> None:
     if not args.predictor.is_file():
         raise SystemExit(f"Missing predictor checkpoint: {args.predictor}")
     check = subprocess.run(
-        [sys.executable, "-c", f"import {LEASE_SCHEDULER.rsplit('.', 1)[0]}"],
+        [vllm_python(), "-c", f"import {LEASE_SCHEDULER.rsplit('.', 1)[0]}"],
         capture_output=True,
         cwd=tempfile.gettempdir(),
     )
@@ -271,7 +320,7 @@ def running_server(
     server_log = out / f"{name}.server.log"
     with server_log.open("w") as log:
         server = subprocess.Popen(
-            server_command(args, model_dir, max_num_seqs),
+            resolve(server_command(args, model_dir, max_num_seqs)),
             stdout=log,
             stderr=subprocess.STDOUT,
             env=env,
@@ -357,6 +406,6 @@ def write_csv(path: Path, fields: list[str], rows: list[dict]) -> Path:
 
 def plot(result: Path, output: Path) -> None:
     subprocess.run(
-        [sys.executable, "scripts/plot_vllm_results.py", str(result), "--output", str(output)],
+        [vllm_python(), "scripts/plot_vllm_results.py", str(result), "--output", str(output)],
         check=True,
     )
