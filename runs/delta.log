@@ -1,0 +1,82 @@
+{"features": "l20", "model": "ridge", "seed": null, "val_mae": 122.56558998373005, "test_mae": 117.97892972428266}
+{"features": "l20", "model": "mlp128", "seed": 42, "val_mae": 82.04229752806299, "test_mae": 80.39865590125015}
+{"features": "l20", "model": "mlp128", "seed": 43, "val_mae": 79.34545807807544, "test_mae": 76.89620560714879}
+{"features": "l20", "model": "mlp128", "seed": 44, "val_mae": 80.60472769356186, "test_mae": 85.17482602227595}
+{"features": "l20", "model": "mlp256", "seed": 42, "val_mae": 81.97961148947928, "test_mae": 81.03766396119423}
+{"features": "l20", "model": "mlp256", "seed": 43, "val_mae": 78.26995155878252, "test_mae": 76.73746217157422}
+{"features": "l20", "model": "mlp256", "seed": 44, "val_mae": 78.52224703432417, "test_mae": 79.67328789307899}
+{"features": "d20_10", "model": "ridge", "seed": null, "val_mae": 122.08960146830972, "test_mae": 124.62999969492363}
+{"features": "d20_10", "model": "mlp128", "seed": 42, "val_mae": 84.89817030640967, "test_mae": 78.91696876840493}
+{"features": "d20_10", "model": "mlp128", "seed": 43, "val_mae": 80.17060395605364, "test_mae": 77.84286278793492}
+{"features": "d20_10", "model": "mlp128", "seed": 44, "val_mae": 80.23713240819153, "test_mae": 86.36823925529559}
+{"features": "d20_10", "model": "mlp256", "seed": 42, "val_mae": 81.80586077894041, "test_mae": 81.40960622571178}
+{"features": "d20_10", "model": "mlp256", "seed": 43, "val_mae": 78.96866708182877, "test_mae": 77.74499800770553}
+{"features": "d20_10", "model": "mlp256", "seed": 44, "val_mae": 79.42011519693659, "test_mae": 77.49197401459683}
+{"features": "d30_20", "model": "ridge", "seed": null, "val_mae": 129.5319857338527, "test_mae": 129.21140072616637}
+{"features": "d30_20", "model": "mlp128", "seed": 42, "val_mae": 94.51190162477431, "test_mae": 90.86144756041851}
+{"features": "d30_20", "model": "mlp128", "seed": 43, "val_mae": 90.43629172141814, "test_mae": 85.92639476736797}
+{"features": "d30_20", "model": "mlp128", "seed": 44, "val_mae": 94.34633853986506, "test_mae": 88.61271087410523}
+{"features": "d30_20", "model": "mlp256", "seed": 42, "val_mae": 93.01171983755948, "test_mae": 89.07589214364278}
+{"features": "d30_20", "model": "mlp256", "seed": 43, "val_mae": 94.31420857242065, "test_mae": 92.38528019619972}
+{"features": "d30_20", "model": "mlp256", "seed": 44, "val_mae": 94.9393421115422, "test_mae": 84.82952422702435}
+{"features": "l20+d20_10", "model": "ridge", "seed": null, "val_mae": 126.33959536828586, "test_mae": 128.15765082282036}
+{"features": "l20+d20_10", "model": "mlp128", "seed": 42, "val_mae": 80.81611338341467, "test_mae": 81.4909450491679}
+{"features": "l20+d20_10", "model": "mlp128", "seed": 43, "val_mae": 85.36769168268785, "test_mae": 79.37571519674714}
+{"features": "l20+d20_10", "model": "mlp128", "seed": 44, "val_mae": 82.16090043729119, "test_mae": 82.38993483474574}
+{"features": "l20+d20_10", "model": "mlp256", "seed": 42, "val_mae": 81.25020477426747, "test_mae": 79.92887408462997}
+{"features": "l20+d20_10", "model": "mlp256", "seed": 43, "val_mae": 82.30863827402597, "test_mae": 84.68273831396988}
+{"features": "l20+d20_10", "model": "mlp256", "seed": 44, "val_mae": 79.44919920688571, "test_mae": 79.58051536009484}
+{"features": "l20+d30_20", "model": "ridge", "seed": null, "val_mae": 114.96700899639194, "test_mae": 111.65332006511258}
+{"features": "l20+d30_20", "model": "mlp128", "seed": 42, "val_mae": 86.20486779758791, "test_mae": 78.72090414381519}
+{"features": "l20+d30_20", "model": "mlp128", "seed": 43, "val_mae": 85.84511745774205, "test_mae": 81.60693160774781}
+{"features": "l20+d30_20", "model": "mlp128", "seed": 44, "val_mae": 84.67527851739146, "test_mae": 79.82479390409804}
+{"features": "l20+d30_20", "model": "mlp256", "seed": 42, "val_mae": 84.19538884337983, "test_mae": 78.83949851989746}
+{"features": "l20+d30_20", "model": "mlp256", "seed": 43, "val_mae": 84.68156551748321, "test_mae": 82.26408342971015}
+{"features": "l20+d30_20", "model": "mlp256", "seed": 44, "val_mae": 81.27137107107603, "test_mae": 81.27956327458018}
+{"features": "r40", "model": "ridge", "seed": null, "val_mae": 129.15319668877405, "test_mae": 130.27000098816364}
+{"features": "r40", "model": "mlp128", "seed": 42, "val_mae": 91.22340922015789, "test_mae": 93.25748524223407}
+{"features": "r40", "model": "mlp128", "seed": 43, "val_mae": 91.59552165087047, "test_mae": 89.3297112651707}
+{"features": "r40", "model": "mlp128", "seed": 44, "val_mae": 93.07433012597761, "test_mae": 86.9915611227763}
+{"features": "r40", "model": "mlp256", "seed": 42, "val_mae": 92.77623491719784, "test_mae": 92.40915166717215}
+{"features": "r40", "model": "mlp256", "seed": 43, "val_mae": 91.41889306021045, "test_mae": 90.0459424048355}
+{"features": "r40", "model": "mlp256", "seed": 44, "val_mae": 92.4919396847422, "test_mae": 82.97370698279941}
+{"features": "d40r_20", "model": "ridge", "seed": null, "val_mae": 125.88617042628634, "test_mae": 126.34508300875547}
+{"features": "d40r_20", "model": "mlp128", "seed": 42, "val_mae": 94.33173892719442, "test_mae": 89.64350444754375}
+{"features": "d40r_20", "model": "mlp128", "seed": 43, "val_mae": 89.94319251701074, "test_mae": 90.66685910569024}
+{"features": "d40r_20", "model": "mlp128", "seed": 44, "val_mae": 94.38352509863176, "test_mae": 88.13133841445766}
+{"features": "d40r_20", "model": "mlp256", "seed": 42, "val_mae": 93.45442970885571, "test_mae": 91.05612813811942}
+{"features": "d40r_20", "model": "mlp256", "seed": 43, "val_mae": 92.2299690823318, "test_mae": 90.3523347992258}
+{"features": "d40r_20", "model": "mlp256", "seed": 44, "val_mae": 93.09177687049684, "test_mae": 83.5192071973663}
+{"features": "l20+d40r_20", "model": "ridge", "seed": null, "val_mae": 107.78852691803449, "test_mae": 105.5123130641208}
+{"features": "l20+d40r_20", "model": "mlp128", "seed": 42, "val_mae": 84.93730476659523, "test_mae": 80.32026509157161}
+{"features": "l20+d40r_20", "model": "mlp128", "seed": 43, "val_mae": 86.66203149914999, "test_mae": 85.82667502177131}
+{"features": "l20+d40r_20", "model": "mlp128", "seed": 44, "val_mae": 88.10776397836904, "test_mae": 82.688943607291}
+{"features": "l20+d40r_20", "model": "mlp256", "seed": 42, "val_mae": 83.3853222412373, "test_mae": 77.33280132726296}
+{"features": "l20+d40r_20", "model": "mlp256", "seed": 43, "val_mae": 84.09737009003148, "test_mae": 83.07576962107235}
+{"features": "l20+d40r_20", "model": "mlp256", "seed": 44, "val_mae": 87.08005057349318, "test_mae": 79.3198459664571}
+
+features       model     val MAE  test MAE  test R2   vs l20            95% CI
+l20+d30_20     mlp128       85.6      80.1    0.672     -0.8      -4.8 to +3.0
+l20            mlp128       80.7      80.8    0.654                           
+d20_10         mlp128       81.8      81.0    0.662     +0.2      -1.9 to +2.1
+l20+d20_10     mlp128       82.8      81.1    0.653     +0.3      -2.2 to +2.8
+l20+d40r_20    mlp128       86.6      82.9    0.647     +2.1      -2.6 to +6.6
+d30_20         mlp128       93.1      88.5    0.607     +7.6     +2.4 to +13.1
+d40r_20        mlp128       92.9      89.5    0.582     +8.7     +2.6 to +14.6
+r40            mlp128       92.0      89.9    0.583     +9.0     +2.7 to +14.9
+d20_10         mlp256       80.1      78.9    0.676     -0.3      -2.1 to +1.6
+l20            mlp256       79.6      79.1    0.672                           
+l20+d40r_20    mlp256       84.9      79.9    0.655     +0.8      -3.0 to +4.7
+l20+d30_20     mlp256       83.4      80.8    0.665     +1.6      -1.6 to +4.7
+l20+d20_10     mlp256       81.0      81.4    0.657     +2.2      +0.2 to +4.3
+d40r_20        mlp256       92.9      88.3    0.602     +9.2     +3.7 to +14.9
+r40            mlp256       92.2      88.5    0.601     +9.3     +3.6 to +14.8
+d30_20         mlp256       94.1      88.8    0.614     +9.6     +4.3 to +15.0
+l20+d40r_20    ridge       107.8     105.5    0.424    -12.5     -22.4 to -1.7
+l20+d30_20     ridge       115.0     111.7    0.392     -6.3     -16.9 to +3.7
+l20            ridge       122.6     118.0    0.290                           
+d20_10         ridge       122.1     124.6    0.261     +6.7     +0.6 to +12.5
+d40r_20        ridge       125.9     126.3    0.182     +8.4     -4.0 to +21.7
+l20+d20_10     ridge       126.3     128.2    0.178    +10.2     +6.0 to +14.6
+d30_20         ridge       129.5     129.2    0.203    +11.2     -2.6 to +23.9
+r40            ridge       129.2     130.3    0.172    +12.3     -1.1 to +25.8

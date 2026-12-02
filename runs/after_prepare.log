@@ -1,0 +1,13 @@
+Wed Dec  2 14:55:13 UTC 2026 waiting for prepare to exit
+Wed Dec  2 14:55:13 UTC 2026 prepare done
+Wed Dec  2 14:55:22 UTC 2026 extraction done: data/vicuna-layer20
+Traceback (most recent call last):
+  File "<frozen runpy>", line 198, in _run_module_as_main
+  File "<frozen runpy>", line 88, in _run_code
+  File "/lambda/nfs/ese6800/predbatch/scripts/train_vicuna_full.py", line 261, in <module>
+    main()
+  File "/lambda/nfs/ese6800/predbatch/scripts/train_vicuna_full.py", line 217, in main
+    args.output.mkdir(parents=True)
+  File "/lambda/nfs/ese6800/uv-python/cpython-3.12.16-linux-x86_64-gnu/lib/python3.12/pathlib.py", line 1311, in mkdir
+    os.mkdir(self, mode)
+FileExistsError: [Errno 17] File exists: 'runs/vicuna-heads-layer20'
