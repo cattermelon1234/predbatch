@@ -44,6 +44,9 @@ CAP=2048
 # Smaller NUM_PROMPTS gives a quick check; compare only runs with matching values.
 NUM_PROMPTS="${NUM_PROMPTS:-200}"
 REQUEST_RATE="${REQUEST_RATE:-2}"
+# SEED picks the prompt sample and the Poisson arrival times; vary it to repeat a
+# comparison on different workloads. Use a separate OUT for each seed.
+SEED="${SEED:-42}"
 LEASE_ITERS="${LEASE_ITERS:-8}"
 PREEMPTION_CUTOFF="${PREEMPTION_CUTOFF:-0.8}"
 OVERRUN_GROWTH="${OVERRUN_GROWTH:-1.5}"
@@ -118,7 +121,8 @@ nvidia-smi > "$OUT/nvidia-smi.txt"
 
 for name in "${CONFIGS[@]}"; do
   if [[ "${REPLAY_RESUME:-0}" = 1 && -f "$OUT/$name.json" ]] &&
-     python - "$OUT/$name.json" "$name" "$NUM_PROMPTS" "$REQUEST_RATE" <<'PY_RESUME'
+     python - "$OUT/$name.json" "$name" "$NUM_PROMPTS" "$REQUEST_RATE" "$SEED" \
+       "$(basename "$PREDICTOR")" <<'PY_RESUME'
 import json
 import sys
 try:
@@ -128,6 +132,10 @@ try:
         result["scheduler"] == sys.argv[2] and result["completed"] == int(sys.argv[3])
         and result.get("failed", 0) == 0 and result["duration"] > 0
         and result["request_rate"] == float(sys.argv[4]) and int(result["output_cap"]) == 2048
+        # Results saved before these fields existed used seed 42 and the default head.
+        and str(result.get("seed", "42")) == sys.argv[5]
+        and (not sys.argv[2].startswith("lease-mlp")
+             or result.get("predictor", "mlp128.safetensors") == sys.argv[6])
     )
 except (OSError, ValueError, KeyError, TypeError):
     complete = False
@@ -246,7 +254,7 @@ PY
     --dataset-path "$DATASET" \
     --skip-chat-template \
     --custom-output-len "$CAP" \
-    --num-prompts "$NUM_PROMPTS" --no-oversample --seed 42 \
+    --num-prompts "$NUM_PROMPTS" --no-oversample --seed "$SEED" \
     --request-rate "$REQUEST_RATE" --burstiness 1 --temperature 0 \
     --num-warmups 20 \
     --percentile-metrics ttft,tpot,itl,e2el \
@@ -255,6 +263,7 @@ PY
       "lease_iterations=$case_lease_iters" "starvation_interval_ms=$starvation_interval_ms" \
       "early_token_bonus=$early_token_bonus" "async_scheduling=$async_scheduling" \
       "preemption_cutoff=$preemption_cutoff" "overrun_growth=$overrun_growth" \
+      "seed=$SEED" "predictor=$(basename "$PREDICTOR")" \
     --save-result --save-detailed \
     --result-dir "$OUT" --result-filename "$name.json" \
     2>&1 | tee "$OUT/$name.bench.log"
