@@ -52,40 +52,17 @@ that served it.
 
 ## Running the whole suite
 
-[`run_suite.sh`](../serving_tests/run_suite.sh) runs every evaluation for one
-configuration, then draws the charts. Run it inside tmux so a dropped SSH
-session does not stop it:
+[`run_suite.sh`](../serving_tests/run_suite.sh) sources `scripts/node_env.sh`,
+activates `.venv`, and runs every evaluation in turn. Run it in tmux:
 
 ```bash
 tmux new -s evals
-cd ~/ese6800/predbatch && git pull
-bash serving_tests/run_suite.sh fork-fcfs          # run first: makes the oracle reference
+bash serving_tests/run_suite.sh
 # Ctrl-b d to detach; `tmux attach -t evals` to come back
 ```
 
-| Config | vLLM | Scheduler |
-|---|---|---|
-| `fork-fcfs` | the fork (`.venv`) | vLLM's default FCFS, `--tokenizer-mode slow` |
-| `stock` | stock vLLM (`STOCK_VENV`, default `/lambda/nfs/ese6800/.venv-vllm`) | FCFS, tagged `stock034`, with the timer hook |
-| `lease-mlp` | the fork | our scheduler with the MLP |
-| `lease-oracle` | the fork | our scheduler with true lengths; `ORACLE_ACCURACY=0.8` for degraded predictions |
-
-- It activates the right venv itself and stops if that venv is stale.
-- Pass evaluation names to run a subset:
-  `bash serving_tests/run_suite.sh lease-mlp natural_lengths slo_capacity`.
-- One evaluation failing does not stop the others; the end of the log lists
-  what passed and failed. Everything goes to `runs/suite-<config>-<time>.log`.
-- **Don't switch branches on the node while it runs.** The suite stops if the
-  checkout changes, because the scripts and the fork's code would change under
-  it.
-- `lease-oracle` needs the `fork-fcfs` natural-lengths run at 3 req/s as its
-  reference (`ORACLE_FROM` to use another); without it, the two headline
-  evaluations are skipped and the case studies still run.
-- `LEASE_ITERS=32` changes the lease length for the `lease-*` configs.
-
-The whole suite is about 3–4 hours per configuration. The order is the
-overhead tests (minutes), then the headline evaluations, then the case
-studies.
+Edit `FLAGS` at the top of the script to change the scheduler (for example
+`--sched lease-mlp`). Don't switch branches on the node while it runs.
 
 ## Schedulers (every evaluation)
 
