@@ -1,0 +1,87 @@
+{
+  "eval": "queue-overhead",
+  "scheduler": "sync",
+  "n": 512,
+  "max_num_seqs": 16,
+  "preemptions": "0",
+  "vllm_version": "0.0.0+predbatch",
+  "queue_profile": {
+    "steps": 1345,
+    "max_waiting": 494,
+    "slope_us_per_waiting": 0.07145242382349955,
+    "intercept_ms": 0.3136916026194275,
+    "buckets": [
+      {
+        "bucket": "0",
+        "steps": 51,
+        "schedule_mean_ms": 0.19569188236132237,
+        "schedule_p50_ms": 0.16587399841228034,
+        "schedule_p99_ms": 0.6180910004331963,
+        "update_mean_ms": 0.10473639229209819,
+        "step_mean_ms": 24.70310888237887
+      },
+      {
+        "bucket": "1-15",
+        "steps": 50,
+        "schedule_mean_ms": 0.33048211993445875,
+        "schedule_p50_ms": 0.3190295001331833,
+        "schedule_p99_ms": 0.41899370949977305,
+        "update_mean_ms": 0.15362402013124665,
+        "step_mean_ms": 25.325910779829428
+      },
+      {
+        "bucket": "16-63",
+        "steps": 123,
+        "schedule_mean_ms": 0.3321726666384838,
+        "schedule_p50_ms": 0.3207950012438232,
+        "schedule_p99_ms": 0.4175911998390802,
+        "update_mean_ms": 0.15758284553897292,
+        "step_mean_ms": 26.001821113808308
+      },
+      {
+        "bucket": "64-255",
+        "steps": 495,
+        "schedule_mean_ms": 0.33496692326893523,
+        "schedule_p50_ms": 0.3219049995095702,
+        "schedule_p99_ms": 0.45022020072792657,
+        "update_mean_ms": 0.1585501656180243,
+        "step_mean_ms": 26.014095507042555
+      },
+      {
+        "bucket": "256-1023",
+        "steps": 626,
+        "schedule_mean_ms": 0.3377183035399431,
+        "schedule_p50_ms": 0.32220549928752007,
+        "schedule_p99_ms": 0.4718004997812386,
+        "update_mean_ms": 0.16237849360358395,
+        "step_mean_ms": 26.102269352994394
+      }
+    ]
+  },
+  "summary": {
+    "completed": 512,
+    "failed": 0,
+    "duration_s": 35.140257971999745,
+    "request_throughput": 14.570183303946399,
+    "output_throughput": 600.2517117776199,
+    "all": {
+      "requests": 512,
+      "ttft_mean_ms": 16902.372841210905,
+      "ttft_p50_ms": 17062.844499499988,
+      "ttft_p99_ms": 33684.88466963843,
+      "tpot_mean_ms": 25.7915528839584,
+      "tpot_p50_ms": 25.891514827525747,
+      "tpot_p99_ms": 27.40033802520374,
+      "itl_mean_ms": 26.05841144676808,
+      "itl_p50_ms": 24.340833999303868,
+      "itl_p99_ms": 45.22727159899658,
+      "e2el_mean_ms": 17939.263498251934,
+      "e2el_p50_ms": 17927.05708450103,
+      "e2el_p99_ms": 34755.72633260064,
+      "norm_mean_ms": 498.11375462059465,
+      "norm_p50_ms": 441.5920070654031,
+      "norm_p99_ms": 1648.8146470055076,
+      "e2el_max_ms": 35084.672592998686
+    }
+  }
+}

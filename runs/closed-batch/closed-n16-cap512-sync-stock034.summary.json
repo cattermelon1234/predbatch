@@ -1,0 +1,48 @@
+{
+  "n": 16,
+  "cap": 512,
+  "scheduler": "sync",
+  "tag": "stock034",
+  "preemptions": "0",
+  "vllm_version": "0.0.0+predbatch",
+  "dataset": "data/vicuna13b-test.jsonl",
+  "summary": {
+    "completed": 16,
+    "failed": 0,
+    "duration_s": 11.292460274000405,
+    "request_throughput": 1.4168745881566807,
+    "output_throughput": 249.1928181920562,
+    "all": {
+      "requests": 16,
+      "ttft_mean_ms": 181.39273237522957,
+      "ttft_p50_ms": 189.88666200039006,
+      "ttft_p99_ms": 192.0778429001075,
+      "tpot_mean_ms": 23.497449832264547,
+      "tpot_p50_ms": 23.752202621609747,
+      "tpot_p99_ms": 23.961324241792894,
+      "itl_mean_ms": 23.186012831665188,
+      "itl_p50_ms": 23.093874499863887,
+      "itl_p99_ms": 24.181615800225703,
+      "e2el_mean_ms": 4236.046726312679,
+      "e2el_p50_ms": 2792.1299725003337,
+      "e2el_p99_ms": 11091.101547400467,
+      "norm_mean_ms": 28.136788153934905,
+      "norm_p50_ms": 25.525333042729272,
+      "norm_p99_ms": 60.61066042057656,
+      "e2el_max_ms": 11289.954763000424
+    },
+    "overhead": {
+      "executed_steps": 487,
+      "wall_ms_per_executed_step": 23.14134399794673,
+      "scheduler_ms_per_executed_step": 0.2333781889902327,
+      "scheduler_share": 0.010084902113331868,
+      "cpu_ms_per_executed_step": 1.2661540144784638,
+      "cpu_share": 0.054713936000899785,
+      "wait_share": 0.9441458224171623,
+      "schedule_p50_ms": 0.15784300012455788,
+      "schedule_p99_ms": 0.3092095997271826,
+      "update_p50_ms": 0.0771510003687581,
+      "update_p99_ms": 0.16609465994406472
+    }
+  }
+}

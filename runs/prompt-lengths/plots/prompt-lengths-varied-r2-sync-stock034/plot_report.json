@@ -1,0 +1,35 @@
+{
+  "summary_csv": "runs/prompt-lengths/plots/prompt-lengths-varied-r2-sync-stock034/summary.csv",
+  "length_statistics": [
+    {
+      "label": "prompt-lengths-varied-r2-sync-stock034",
+      "output_cap": null,
+      "successful_outputs_measured": 300,
+      "cap_hit_count": null,
+      "cap_hit_fraction": null,
+      "min_output_tokens": 256.0,
+      "mean_output_tokens": 256.0,
+      "p50_output_tokens": 256.0,
+      "p95_output_tokens": 256.0,
+      "max_output_tokens": 256.0
+    }
+  ],
+  "plots": [
+    "runs/prompt-lengths/plots/prompt-lengths-varied-r2-sync-stock034/latency_percentiles.png",
+    "runs/prompt-lengths/plots/prompt-lengths-varied-r2-sync-stock034/latency_percentiles.svg",
+    "runs/prompt-lengths/plots/prompt-lengths-varied-r2-sync-stock034/latency_cdfs.png",
+    "runs/prompt-lengths/plots/prompt-lengths-varied-r2-sync-stock034/latency_cdfs.svg",
+    "runs/prompt-lengths/plots/prompt-lengths-varied-r2-sync-stock034/request_details.png",
+    "runs/prompt-lengths/plots/prompt-lengths-varied-r2-sync-stock034/request_details.svg",
+    "runs/prompt-lengths/plots/prompt-lengths-varied-r2-sync-stock034/request_timeline.png",
+    "runs/prompt-lengths/plots/prompt-lengths-varied-r2-sync-stock034/request_timeline.svg",
+    "runs/prompt-lengths/plots/prompt-lengths-varied-r2-sync-stock034/run_comparison.png",
+    "runs/prompt-lengths/plots/prompt-lengths-varied-r2-sync-stock034/run_comparison.svg"
+  ],
+  "notes": {
+    "runs/prompt-lengths/prompt-lengths-varied-r2-sync-stock034.json": [
+      "Output cap is unknown; cap-hit statistics are unavailable. Save --metadata output_cap=2048 in the benchmark, or supply --output-cap for an older run. The maximum observed length is not used to infer the cap."
+    ]
+  },
+  "server_log_scope": null
+}

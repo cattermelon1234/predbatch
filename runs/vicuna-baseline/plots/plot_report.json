@@ -1,0 +1,24 @@
+{
+  "summary_csv": "runs/vicuna-baseline/plots/summary.csv",
+  "length_statistics": [
+    {
+      "label": "fcfs-r2-s42",
+      "output_cap": 512,
+      "successful_outputs_measured": 200,
+      "cap_hit_count": 26,
+      "cap_hit_fraction": 0.13,
+      "min_output_tokens": 2.0,
+      "mean_output_tokens": 233.455,
+      "p50_output_tokens": 212.0,
+      "p95_output_tokens": 512.0,
+      "max_output_tokens": 512.0
+    }
+  ],
+  "plots": [],
+  "notes": {
+    "runs/vicuna-baseline/fcfs-r2-s42.json": [
+      "Cap-hit fraction counts successful measured outputs at or above the configured cap. It is a proxy for possible truncation; saved benchmark arrays do not distinguish EOS from a length stop at the boundary."
+    ]
+  },
+  "server_log_scope": "Entire log, relative to its first sample; not aligned to client benchmark timestamps"
+}
