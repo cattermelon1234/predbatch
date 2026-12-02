@@ -1,0 +1,35 @@
+{
+  "summary_csv": "runs/natural-lengths/plots/natural-lengths-r1.5-sync-vllm-fcfs/summary.csv",
+  "length_statistics": [
+    {
+      "label": "natural-lengths-r1.5-sync-vllm-fcfs",
+      "output_cap": null,
+      "successful_outputs_measured": 270,
+      "cap_hit_count": null,
+      "cap_hit_fraction": null,
+      "min_output_tokens": 2.0,
+      "mean_output_tokens": 247.4185185185185,
+      "p50_output_tokens": 186.0,
+      "p95_output_tokens": 728.8499999999999,
+      "max_output_tokens": 2048.0
+    }
+  ],
+  "plots": [
+    "runs/natural-lengths/plots/natural-lengths-r1.5-sync-vllm-fcfs/latency_percentiles.png",
+    "runs/natural-lengths/plots/natural-lengths-r1.5-sync-vllm-fcfs/latency_percentiles.svg",
+    "runs/natural-lengths/plots/natural-lengths-r1.5-sync-vllm-fcfs/latency_cdfs.png",
+    "runs/natural-lengths/plots/natural-lengths-r1.5-sync-vllm-fcfs/latency_cdfs.svg",
+    "runs/natural-lengths/plots/natural-lengths-r1.5-sync-vllm-fcfs/request_details.png",
+    "runs/natural-lengths/plots/natural-lengths-r1.5-sync-vllm-fcfs/request_details.svg",
+    "runs/natural-lengths/plots/natural-lengths-r1.5-sync-vllm-fcfs/request_timeline.png",
+    "runs/natural-lengths/plots/natural-lengths-r1.5-sync-vllm-fcfs/request_timeline.svg",
+    "runs/natural-lengths/plots/natural-lengths-r1.5-sync-vllm-fcfs/run_comparison.png",
+    "runs/natural-lengths/plots/natural-lengths-r1.5-sync-vllm-fcfs/run_comparison.svg"
+  ],
+  "notes": {
+    "runs/natural-lengths/natural-lengths-r1.5-sync-vllm-fcfs.json": [
+      "Output cap is unknown; cap-hit statistics are unavailable. Save --metadata output_cap=2048 in the benchmark, or supply --output-cap for an older run. The maximum observed length is not used to infer the cap."
+    ]
+  },
+  "server_log_scope": null
+}
