@@ -1,0 +1,36 @@
+{
+  "eval": "natural-lengths",
+  "workload": "runs/natural-lengths/workloads/natural-cap2048-n540-s42.jsonl",
+  "dataset": "data/vicuna13b-test.jsonl",
+  "rate": 3.5,
+  "burstiness": 1.0,
+  "scheduler": "async-lease-mlp",
+  "preemptions": "unknown",
+  "vllm_version": "0.0.0+predbatch",
+  "summary": {
+    "completed": 0,
+    "failed": 540,
+    "duration_s": 154.29026694200002,
+    "request_throughput": 0.0,
+    "output_throughput": 0.0,
+    "all": {
+      "requests": 0,
+      "ttft_mean_ms": NaN,
+      "ttft_p50_ms": NaN,
+      "ttft_p99_ms": NaN,
+      "tpot_mean_ms": NaN,
+      "tpot_p50_ms": NaN,
+      "tpot_p99_ms": NaN,
+      "itl_mean_ms": NaN,
+      "itl_p50_ms": NaN,
+      "itl_p99_ms": NaN,
+      "e2el_mean_ms": NaN,
+      "e2el_p50_ms": NaN,
+      "e2el_p99_ms": NaN,
+      "norm_mean_ms": NaN,
+      "norm_p50_ms": NaN,
+      "norm_p99_ms": NaN,
+      "e2el_max_ms": NaN
+    }
+  }
+}

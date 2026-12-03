@@ -1,0 +1,30 @@
+{
+  "summary_csv": "runs/natural-lengths/plots/natural-lengths-r3.5-async-lease-mlp/summary.csv",
+  "length_statistics": [
+    {
+      "label": "natural-lengths-r3.5-async-lease-mlp",
+      "output_cap": null,
+      "successful_outputs_measured": 0,
+      "cap_hit_count": null,
+      "cap_hit_fraction": null,
+      "min_output_tokens": null,
+      "mean_output_tokens": null,
+      "p50_output_tokens": null,
+      "p95_output_tokens": null,
+      "max_output_tokens": null
+    }
+  ],
+  "plots": [
+    "runs/natural-lengths/plots/natural-lengths-r3.5-async-lease-mlp/latency_percentiles.png",
+    "runs/natural-lengths/plots/natural-lengths-r3.5-async-lease-mlp/latency_percentiles.svg",
+    "runs/natural-lengths/plots/natural-lengths-r3.5-async-lease-mlp/run_comparison.png",
+    "runs/natural-lengths/plots/natural-lengths-r3.5-async-lease-mlp/run_comparison.svg"
+  ],
+  "notes": {
+    "runs/natural-lengths/natural-lengths-r3.5-async-lease-mlp.json": [
+      "Output cap is unknown; cap-hit statistics are unavailable. Save --metadata output_cap=2048 in the benchmark, or supply --output-cap for an older run. The maximum observed length is not used to infer the cap.",
+      "Benchmark reports 540 failed requests. Distributions include successful requests only."
+    ]
+  },
+  "server_log_scope": null
+}

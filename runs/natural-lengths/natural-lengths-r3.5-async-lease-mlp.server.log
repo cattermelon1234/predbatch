@@ -1,0 +1,40 @@
+(APIServer pid=65472) INFO 12-03 02:46:54 [startup.py:38] 
+(APIServer pid=65472) INFO 12-03 02:46:54 [startup.py:38]        █     █     █▄   ▄█
+(APIServer pid=65472) INFO 12-03 02:46:54 [startup.py:38]  ▄▄ ▄█ █     █     █ ▀▄▀ █  version 0.0.0+predbatch
+(APIServer pid=65472) INFO 12-03 02:46:54 [startup.py:38]   █▄█▀ █     █     █     █  model   /lambda/nfs/ese6800/hf-home/hub/models--lmsys--vicuna-13b-v1.5/snapshots/c8327bf999adbd2efe2e75f6509fa01436100dc2
+(APIServer pid=65472) INFO 12-03 02:46:54 [startup.py:38]    ▀▀  ▀▀▀▀▀ ▀▀▀▀▀ ▀     ▀
+(APIServer pid=65472) INFO 12-03 02:46:54 [startup.py:38] 
+(APIServer pid=65472) INFO 12-03 02:46:54 [startup.py:96] non-default args: {'model_tag': '/lambda/nfs/ese6800/hf-home/hub/models--lmsys--vicuna-13b-v1.5/snapshots/c8327bf999adbd2efe2e75f6509fa01436100dc2', 'host': '127.0.0.1', 'model': '/lambda/nfs/ese6800/hf-home/hub/models--lmsys--vicuna-13b-v1.5/snapshots/c8327bf999adbd2efe2e75f6509fa01436100dc2', 'tokenizer_mode': 'slow', 'dtype': 'float16', 'max_model_len': 4096, 'served_model_name': ['vicuna-13b'], 'generation_config': 'vllm', 'gpu_memory_utilization': 0.9, 'enable_prefix_caching': True, 'max_num_batched_tokens': 2048, 'max_num_seqs': 16, 'enable_chunked_prefill': True, 'scheduler_cls': 'vllm.v1.core.sched.length_aware_scheduler.AsyncLengthAwareScheduler', 'additional_config': {'length_aware_scheduler': {'lease_iterations': 8, 'predictor_checkpoint': '/lambda/nfs/ese6800/predbatch/models/vicuna-length-predictor/mlp128.safetensors'}}}
+Traceback (most recent call last):
+  File "/lambda/nfs/ese6800/predbatch/.venv/bin/vllm", line 10, in <module>
+    sys.exit(main())
+             ^^^^^^
+  File "/lambda/nfs/ese6800/predbatch/third_party/vllm/vllm/entrypoints/cli/main.py", line 117, in main
+    args.dispatch_function(args)
+  File "/lambda/nfs/ese6800/predbatch/third_party/vllm/vllm/entrypoints/cli/serve.py", line 157, in cmd
+    uvloop.run(run_server(args))
+  File "/lambda/nfs/ese6800/predbatch/.venv/lib/python3.12/site-packages/uvloop/__init__.py", line 96, in run
+    return __asyncio.run(
+           ^^^^^^^^^^^^^^
+  File "/lambda/nfs/ese6800/uv-python/cpython-3.12.16-linux-x86_64-gnu/lib/python3.12/asyncio/runners.py", line 195, in run
+    return runner.run(main)
+           ^^^^^^^^^^^^^^^^
+  File "/lambda/nfs/ese6800/uv-python/cpython-3.12.16-linux-x86_64-gnu/lib/python3.12/asyncio/runners.py", line 118, in run
+    return self._loop.run_until_complete(task)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "uvloop/loop.pyx", line 1515, in uvloop.loop.Loop.run_until_complete
+  File "/lambda/nfs/ese6800/predbatch/.venv/lib/python3.12/site-packages/uvloop/__init__.py", line 48, in wrapper
+    return await main
+           ^^^^^^^^^^
+  File "/lambda/nfs/ese6800/predbatch/third_party/vllm/vllm/entrypoints/launchers/api_server/entry.py", line 175, in run_server
+    listen_address, sock = setup_server(args, reuse_port=False)
+                           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/lambda/nfs/ese6800/predbatch/third_party/vllm/vllm/tracing/otel.py", line 175, in sync_wrapper
+    return func(*args, **kwargs)
+           ^^^^^^^^^^^^^^^^^^^^^
+  File "/lambda/nfs/ese6800/predbatch/third_party/vllm/vllm/entrypoints/launchers/launcher.py", line 387, in setup_server
+    sock = create_server_socket(sock_addr, reuse_port=reuse_port)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/lambda/nfs/ese6800/predbatch/third_party/vllm/vllm/entrypoints/launchers/launcher.py", line 361, in create_server_socket
+    sock.bind(addr)
+OSError: [Errno 98] Address already in use

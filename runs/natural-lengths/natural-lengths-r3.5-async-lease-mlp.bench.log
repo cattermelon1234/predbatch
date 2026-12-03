@@ -1,0 +1,928 @@
+Namespace(subparser='bench', bench_type='serve', dispatch_function=<function BenchmarkServingSubcommand.cmd at 0x78ce884bd6c0>, trust_remote_code=False, seed=42, num_prompts=540, dataset_name='custom', no_stream=False, dataset_path='runs/natural-lengths/workloads/natural-cap2048-n540-s42.jsonl', no_oversample=True, skip_chat_template=True, enable_multimodal_chat=False, disable_shuffle=False, custom_output_len=2048, custom_ensure_client_side_data=False, spec_bench_output_len=256, spec_bench_category=None, sharegpt_output_len=None, timed_trace_chunk_hash_size=16, timed_trace_sec_multiplier=1, timed_trace_label_timestamp='timestamp', timed_trace_label_input_length='input_length', timed_trace_label_output_length='output_length', timed_trace_label_hash_ids='hash_ids', blazedit_min_distance=0.0, blazedit_max_distance=1.0, asr_max_audio_len_sec=inf, asr_min_audio_len_sec=0.0, random_input_len=1024, random_output_len=128, random_range_ratio='0.0', random_prefix_len=0, random_batch_size=1, no_reranker=False, random_mm_base_items_per_request=1, random_mm_num_mm_items_range_ratio=0.0, random_mm_limit_mm_per_prompt={'image': 255, 'video': 1}, random_mm_bucket_config={(256, 256, 1): 0.5, (720, 1280, 1): 0.5, (720, 1280, 16): 0.0}, random_mm_video_encode_fps=30.0, hf_subset=None, hf_split=None, hf_name=None, hf_output_len=None, bfcl_categories=None, prefix_repetition_prefix_len=256, prefix_repetition_suffix_len=256, prefix_repetition_num_prefixes=10, prefix_repetition_output_len=128, speed_bench_dataset_subset='qualitative', speed_bench_output_len=4096, speed_bench_category=None, label=None, backend='vllm', base_url='http://127.0.0.1:8000', host='127.0.0.1', port=8000, endpoint='/v1/completions', header=None, max_concurrency=None, model='/lambda/nfs/ese6800/hf-home/hub/models--lmsys--vicuna-13b-v1.5/snapshots/c8327bf999adbd2efe2e75f6509fa01436100dc2', input_len=None, output_len=None, tokenizer='/lambda/nfs/ese6800/hf-home/hub/models--lmsys--vicuna-13b-v1.5/snapshots/c8327bf999adbd2efe2e75f6509fa01436100dc2', tokenizer_mode='slow', use_beam_search=False, logprobs=None, request_rate=3.5, burstiness=1.0, probe_request_rate=0.0, disable_tqdm=False, num_warmups=20, profile=False, save_result=True, save_detailed=True, append_result=False, metadata=['eval=natural-lengths', 'workload=natural-cap2048', 'dataset=data/vicuna13b-test.jsonl', 'num_prompts=540', 'seed=42', 'request_rate=3.5', 'burstiness=1', 'max_num_seqs=16', 'scheduler=async-lease-mlp', 'vllm_version=0.0.0+predbatch', 'tokenizer_mode=slow', 'cache_protocol=fresh_server'], result_dir='runs/natural-lengths', result_filename='natural-lengths-r3.5-async-lease-mlp.json', ignore_eos=False, self_timed=None, percentile_metrics='ttft,tpot,itl,e2el', metric_percentiles='50,95,99', goodput=None, request_id_prefix='bench-d1c63f28-', top_p=None, top_k=None, min_p=None, temperature=0.0, frequency_penalty=None, presence_penalty=None, repetition_penalty=None, served_model_name='vicuna-13b', lora_modules=None, lora_assignment='random', ramp_up_strategy=None, ramp_up_start_rps=None, ramp_up_end_rps=None, ready_check_timeout_sec=0, chat_template_kwargs=None, extra_body=None, skip_tokenizer_init=False, insecure=False, plot_timeline=False, timeline_itl_thresholds='25,50', plot_dataset_stats=False, logging_config=LoggingConfig(log_level='INFO', formatter='text', configure_logging=True, pylogging_config_file=None))
+(MainProcess pid=65473) INFO 12-03 02:46:58 [datasets.py:310] Skipping oversampling. Total samples: 540.
+Starting initial single prompt test run...
+Skipping endpoint ready check.
+Warming up with 20 requests...
+
+  0%|          | 0/20 [00:00<?, ?it/s]
+  5%|▌         | 1/20 [00:08<02:39,  8.39s/it]
+100%|██████████| 20/20 [00:08<00:00,  2.38it/s]
+Warmup run completed.
+Starting main benchmark run...
+Traffic request rate: 3.5
+Burstiness factor: 1.0 (Poisson process)
+Maximum request concurrency: None
+
+  0%|          | 0/540 [00:00<?, ?it/s]
+  0%|          | 1/540 [00:00<01:34,  5.72it/s]
+  0%|          | 2/540 [00:00<04:47,  1.87it/s]
+  1%|          | 3/540 [00:01<04:03,  2.20it/s]
+  1%|          | 4/540 [00:01<03:20,  2.68it/s]
+  1%|▏         | 7/540 [00:01<01:25,  6.22it/s]
+  2%|▏         | 9/540 [00:02<02:13,  3.98it/s]
+  2%|▏         | 10/540 [00:02<02:22,  3.72it/s]
+  2%|▏         | 12/540 [00:03<03:04,  2.86it/s]
+  2%|▏         | 13/540 [00:04<03:19,  2.65it/s]
+  3%|▎         | 15/540 [00:04<02:15,  3.88it/s]
+  3%|▎         | 17/540 [00:04<01:41,  5.14it/s]
+  3%|▎         | 18/540 [00:04<01:42,  5.09it/s]
+  4%|▎         | 19/540 [00:04<01:37,  5.34it/s]
+  4%|▍         | 21/540 [00:05<01:34,  5.46it/s]
+  4%|▍         | 23/540 [00:05<01:13,  7.05it/s]
+  4%|▍         | 24/540 [00:05<01:11,  7.23it/s]
+  5%|▍         | 25/540 [00:05<01:14,  6.92it/s]
+  5%|▍         | 26/540 [00:06<01:48,  4.72it/s]
+  5%|▌         | 28/540 [00:06<01:31,  5.62it/s]
+  5%|▌         | 29/540 [00:06<01:38,  5.18it/s]
+  6%|▌         | 31/540 [00:06<01:26,  5.88it/s]
+  6%|▋         | 34/540 [00:07<01:58,  4.26it/s]
+  6%|▋         | 35/540 [00:08<02:55,  2.87it/s]
+  7%|▋         | 36/540 [00:09<03:06,  2.71it/s]
+  7%|▋         | 38/540 [00:09<02:08,  3.90it/s]
+  7%|▋         | 39/540 [00:09<02:14,  3.72it/s]
+  7%|▋         | 40/540 [00:09<02:01,  4.11it/s]
+  8%|▊         | 42/540 [00:09<01:35,  5.23it/s]
+  8%|▊         | 44/540 [00:10<02:00,  4.12it/s]
+  9%|▊         | 46/540 [00:10<01:50,  4.46it/s]
+  9%|▊         | 47/540 [00:11<01:38,  5.00it/s]
+  9%|▉         | 48/540 [00:11<01:38,  4.99it/s]
+  9%|▉         | 49/540 [00:11<01:40,  4.90it/s]
+  9%|▉         | 51/540 [00:12<02:40,  3.06it/s]
+ 10%|▉         | 52/540 [00:12<02:48,  2.90it/s]
+ 10%|▉         | 53/540 [00:13<03:37,  2.24it/s]
+ 10%|█         | 54/540 [00:14<03:57,  2.04it/s]
+ 10%|█         | 55/540 [00:14<03:26,  2.35it/s]
+ 10%|█         | 56/540 [00:15<04:02,  2.00it/s]
+ 11%|█         | 60/540 [00:15<01:47,  4.45it/s]
+ 11%|█▏        | 61/540 [00:15<01:39,  4.80it/s]
+ 12%|█▏        | 63/540 [00:16<01:51,  4.27it/s]
+ 12%|█▏        | 64/540 [00:16<01:40,  4.72it/s]
+ 12%|█▏        | 66/540 [00:16<01:30,  5.25it/s]
+ 13%|█▎        | 68/540 [00:17<01:38,  4.81it/s]
+ 13%|█▎        | 70/540 [00:18<02:38,  2.97it/s]
+ 13%|█▎        | 71/540 [00:18<02:43,  2.86it/s]
+ 14%|█▎        | 74/540 [00:19<02:06,  3.69it/s]
+ 14%|█▍        | 75/540 [00:19<02:11,  3.54it/s]
+ 14%|█▍        | 76/540 [00:19<02:17,  3.36it/s]
+ 14%|█▍        | 77/540 [00:20<02:28,  3.12it/s]
+ 15%|█▍        | 79/540 [00:20<01:43,  4.47it/s]
+ 15%|█▌        | 81/540 [00:21<01:53,  4.05it/s]
+ 15%|█▌        | 82/540 [00:21<01:54,  3.99it/s]
+ 15%|█▌        | 83/540 [00:21<01:40,  4.56it/s]
+ 16%|█▌        | 85/540 [00:21<01:11,  6.38it/s]
+ 16%|█▌        | 86/540 [00:21<01:06,  6.85it/s]
+ 16%|█▌        | 87/540 [00:21<01:29,  5.08it/s]
+ 16%|█▋        | 88/540 [00:22<01:38,  4.60it/s]
+ 16%|█▋        | 89/540 [00:22<02:23,  3.15it/s]
+ 17%|█▋        | 90/540 [00:23<02:05,  3.60it/s]
+ 17%|█▋        | 92/540 [00:23<01:46,  4.19it/s]
+ 17%|█▋        | 93/540 [00:23<02:02,  3.64it/s]
+ 17%|█▋        | 94/540 [00:24<01:56,  3.81it/s]
+ 18%|█▊        | 95/540 [00:24<02:13,  3.34it/s]
+ 18%|█▊        | 96/540 [00:24<01:59,  3.73it/s]
+ 18%|█▊        | 97/540 [00:24<01:50,  4.00it/s]
+ 18%|█▊        | 98/540 [00:24<01:37,  4.51it/s]
+ 19%|█▉        | 102/540 [00:25<00:58,  7.46it/s]
+ 19%|█▉        | 103/540 [00:25<00:56,  7.79it/s]
+ 19%|█▉        | 104/540 [00:25<01:01,  7.04it/s]
+ 19%|█▉        | 105/540 [00:26<01:52,  3.88it/s]
+ 20%|█▉        | 107/540 [00:26<01:26,  4.99it/s]
+ 20%|██        | 108/540 [00:26<01:44,  4.15it/s]
+ 21%|██        | 111/540 [00:27<01:06,  6.50it/s]
+ 21%|██        | 113/540 [00:27<01:37,  4.39it/s]
+ 21%|██        | 114/540 [00:28<01:54,  3.72it/s]
+ 21%|██▏       | 115/540 [00:28<01:54,  3.71it/s]
+ 21%|██▏       | 116/540 [00:29<02:22,  2.97it/s]
+ 22%|██▏       | 117/540 [00:29<02:33,  2.75it/s]
+ 22%|██▏       | 119/540 [00:30<02:27,  2.85it/s]
+ 22%|██▏       | 120/540 [00:30<02:13,  3.14it/s]
+ 22%|██▏       | 121/540 [00:30<02:27,  2.85it/s]
+ 23%|██▎       | 122/540 [00:31<02:55,  2.38it/s]
+ 23%|██▎       | 123/540 [00:31<02:19,  2.99it/s]
+ 23%|██▎       | 125/540 [00:31<01:27,  4.74it/s]
+ 23%|██▎       | 126/540 [00:31<01:21,  5.07it/s]
+ 24%|██▎       | 127/540 [00:32<01:49,  3.77it/s]
+ 24%|██▎       | 128/540 [00:32<02:19,  2.95it/s]
+ 24%|██▍       | 130/540 [00:33<01:36,  4.27it/s]
+ 24%|██▍       | 131/540 [00:33<01:27,  4.67it/s]
+ 25%|██▍       | 133/540 [00:33<01:00,  6.73it/s]
+ 25%|██▌       | 135/540 [00:34<01:44,  3.88it/s]
+ 25%|██▌       | 136/540 [00:34<01:31,  4.41it/s]
+ 25%|██▌       | 137/540 [00:34<01:28,  4.53it/s]
+ 26%|██▌       | 138/540 [00:34<01:39,  4.04it/s]
+ 26%|██▌       | 139/540 [00:34<01:26,  4.64it/s]
+ 26%|██▌       | 140/540 [00:35<02:49,  2.37it/s]
+ 26%|██▌       | 141/540 [00:36<03:40,  1.81it/s]
+ 26%|██▋       | 143/540 [00:37<02:25,  2.72it/s]
+ 27%|██▋       | 145/540 [00:37<01:43,  3.83it/s]
+ 27%|██▋       | 147/540 [00:37<01:24,  4.63it/s]
+ 27%|██▋       | 148/540 [00:37<01:22,  4.75it/s]
+ 28%|██▊       | 150/540 [00:37<00:59,  6.56it/s]
+ 28%|██▊       | 152/540 [00:38<01:27,  4.44it/s]
+ 29%|██▊       | 154/540 [00:38<01:12,  5.31it/s]
+ 29%|██▊       | 155/540 [00:39<02:23,  2.68it/s]
+ 29%|██▉       | 157/540 [00:40<01:58,  3.24it/s]
+ 29%|██▉       | 158/540 [00:40<02:04,  3.07it/s]
+ 30%|██▉       | 160/540 [00:41<01:48,  3.50it/s]
+ 30%|██▉       | 161/540 [00:41<01:35,  3.97it/s]
+ 30%|███       | 162/540 [00:41<01:37,  3.89it/s]
+ 30%|███       | 163/540 [00:41<01:38,  3.83it/s]
+ 30%|███       | 164/540 [00:42<01:33,  4.03it/s]
+ 31%|███       | 166/540 [00:42<01:34,  3.95it/s]
+ 31%|███       | 167/540 [00:42<01:21,  4.58it/s]
+ 31%|███▏      | 170/540 [00:42<00:59,  6.20it/s]
+ 32%|███▏      | 171/540 [00:43<01:09,  5.28it/s]
+ 32%|███▏      | 173/540 [00:43<00:57,  6.33it/s]
+ 32%|███▏      | 175/540 [00:43<01:00,  6.08it/s]
+ 33%|███▎      | 177/540 [00:44<01:02,  5.83it/s]
+ 33%|███▎      | 178/540 [00:44<00:59,  6.09it/s]
+ 33%|███▎      | 179/540 [00:45<01:44,  3.45it/s]
+ 34%|███▎      | 181/540 [00:45<01:15,  4.78it/s]
+ 34%|███▍      | 183/540 [00:45<01:34,  3.76it/s]
+ 34%|███▍      | 184/540 [00:46<01:56,  3.05it/s]
+ 34%|███▍      | 186/540 [00:46<01:37,  3.62it/s]
+ 35%|███▍      | 187/540 [00:47<01:51,  3.17it/s]
+ 35%|███▍      | 188/540 [00:47<01:43,  3.40it/s]
+ 35%|███▌      | 189/540 [00:47<01:36,  3.64it/s]
+ 36%|███▌      | 192/540 [00:48<01:29,  3.90it/s]
+ 36%|███▌      | 193/540 [00:49<01:54,  3.04it/s]
+ 36%|███▌      | 194/540 [00:49<01:49,  3.15it/s]
+ 36%|███▌      | 195/540 [00:49<01:32,  3.72it/s]
+ 36%|███▋      | 196/540 [00:49<01:19,  4.35it/s]
+ 36%|███▋      | 197/540 [00:50<01:30,  3.80it/s]
+ 37%|███▋      | 198/540 [00:50<02:03,  2.76it/s]
+ 37%|███▋      | 199/540 [00:51<02:25,  2.34it/s]
+ 37%|███▋      | 200/540 [00:51<02:24,  2.36it/s]
+ 37%|███▋      | 201/540 [00:51<02:09,  2.62it/s]
+ 38%|███▊      | 204/540 [00:52<01:40,  3.35it/s]
+ 38%|███▊      | 205/540 [00:52<01:37,  3.45it/s]
+ 39%|███▊      | 208/540 [00:53<01:07,  4.89it/s]
+ 39%|███▉      | 211/540 [00:53<00:51,  6.33it/s]
+ 39%|███▉      | 212/540 [00:53<01:00,  5.43it/s]
+ 39%|███▉      | 213/540 [00:54<01:06,  4.90it/s]
+ 40%|███▉      | 215/540 [00:54<01:06,  4.90it/s]
+ 40%|████      | 217/540 [00:54<00:53,  6.01it/s]
+ 40%|████      | 218/540 [00:55<01:06,  4.84it/s]
+ 41%|████      | 219/540 [00:55<01:12,  4.46it/s]
+ 41%|████      | 220/540 [00:55<01:33,  3.42it/s]
+ 41%|████      | 221/540 [00:56<01:33,  3.42it/s]
+ 41%|████      | 222/540 [00:56<01:27,  3.62it/s]
+ 41%|████▏     | 224/540 [00:56<00:59,  5.27it/s]
+ 42%|████▏     | 226/540 [00:56<00:46,  6.76it/s]
+ 42%|████▏     | 227/540 [00:57<01:42,  3.05it/s]
+ 42%|████▏     | 228/540 [00:57<01:28,  3.54it/s]
+ 42%|████▏     | 229/540 [00:58<01:53,  2.74it/s]
+ 43%|████▎     | 230/540 [00:58<01:45,  2.94it/s]
+ 43%|████▎     | 231/540 [00:59<01:52,  2.74it/s]
+ 43%|████▎     | 232/540 [00:59<01:37,  3.16it/s]
+ 43%|████▎     | 233/540 [00:59<01:30,  3.40it/s]
+ 43%|████▎     | 234/540 [00:59<01:20,  3.82it/s]
+ 44%|████▎     | 236/540 [01:00<01:11,  4.24it/s]
+ 44%|████▍     | 239/540 [01:00<00:54,  5.48it/s]
+ 45%|████▍     | 241/540 [01:01<01:16,  3.90it/s]
+ 45%|████▍     | 242/540 [01:02<01:48,  2.75it/s]
+ 45%|████▌     | 243/540 [01:02<02:07,  2.33it/s]
+ 45%|████▌     | 244/540 [01:03<01:46,  2.79it/s]
+ 46%|████▌     | 246/540 [01:03<01:45,  2.77it/s]
+ 46%|████▌     | 247/540 [01:03<01:32,  3.18it/s]
+ 46%|████▌     | 248/540 [01:04<02:14,  2.16it/s]
+ 46%|████▌     | 249/540 [01:05<02:47,  1.74it/s]
+ 46%|████▋     | 250/540 [01:06<02:42,  1.78it/s]
+ 47%|████▋     | 252/540 [01:06<01:45,  2.72it/s]
+ 47%|████▋     | 253/540 [01:07<01:55,  2.48it/s]
+ 47%|████▋     | 254/540 [01:07<01:33,  3.05it/s]
+ 47%|████▋     | 256/540 [01:07<01:10,  4.03it/s]
+ 48%|████▊     | 257/540 [01:08<01:43,  2.74it/s]
+ 48%|████▊     | 258/540 [01:08<01:39,  2.82it/s]
+ 48%|████▊     | 259/540 [01:08<01:30,  3.11it/s]
+ 48%|████▊     | 261/540 [01:08<01:08,  4.07it/s]
+ 49%|████▊     | 262/540 [01:10<02:14,  2.07it/s]
+ 49%|████▉     | 264/540 [01:10<01:33,  2.96it/s]
+ 49%|████▉     | 265/540 [01:11<01:47,  2.56it/s]
+ 49%|████▉     | 266/540 [01:11<01:45,  2.60it/s]
+ 49%|████▉     | 267/540 [01:11<01:40,  2.70it/s]
+ 50%|████▉     | 268/540 [01:12<01:37,  2.78it/s]
+ 50%|████▉     | 269/540 [01:12<01:19,  3.40it/s]
+ 50%|█████     | 271/540 [01:12<01:16,  3.51it/s]
+ 50%|█████     | 272/540 [01:13<01:27,  3.07it/s]
+ 51%|█████     | 273/540 [01:13<01:42,  2.61it/s]
+ 51%|█████     | 274/540 [01:14<02:02,  2.18it/s]
+ 51%|█████     | 275/540 [01:14<01:42,  2.59it/s]
+ 51%|█████     | 276/540 [01:14<01:27,  3.02it/s]
+ 51%|█████▏    | 277/540 [01:15<01:35,  2.77it/s]
+ 51%|█████▏    | 278/540 [01:15<01:29,  2.94it/s]
+ 52%|█████▏    | 279/540 [01:15<01:28,  2.97it/s]
+ 52%|█████▏    | 280/540 [01:16<01:35,  2.73it/s]
+ 52%|█████▏    | 281/540 [01:16<01:53,  2.29it/s]
+ 52%|█████▏    | 282/540 [01:17<01:27,  2.95it/s]
+ 52%|█████▏    | 283/540 [01:17<01:11,  3.62it/s]
+ 53%|█████▎    | 285/540 [01:17<00:53,  4.77it/s]
+ 53%|█████▎    | 287/540 [01:17<00:41,  6.15it/s]
+ 53%|█████▎    | 288/540 [01:17<00:43,  5.75it/s]
+ 54%|█████▎    | 290/540 [01:18<00:42,  5.82it/s]
+ 54%|█████▍    | 293/540 [01:18<00:41,  5.95it/s]
+ 54%|█████▍    | 294/540 [01:18<00:39,  6.25it/s]
+ 55%|█████▍    | 296/540 [01:18<00:35,  6.84it/s]
+ 55%|█████▌    | 297/540 [01:19<00:47,  5.10it/s]
+ 55%|█████▌    | 299/540 [01:19<00:44,  5.40it/s]
+ 56%|█████▌    | 302/540 [01:19<00:33,  7.11it/s]
+ 56%|█████▌    | 303/540 [01:20<00:36,  6.54it/s]
+ 56%|█████▋    | 304/540 [01:20<00:41,  5.64it/s]
+ 56%|█████▋    | 305/540 [01:20<00:50,  4.63it/s]
+ 57%|█████▋    | 306/540 [01:21<01:35,  2.46it/s]
+ 57%|█████▋    | 307/540 [01:22<01:22,  2.83it/s]
+ 57%|█████▋    | 308/540 [01:22<01:06,  3.47it/s]
+ 57%|█████▋    | 309/540 [01:22<01:15,  3.05it/s]
+ 58%|█████▊    | 311/540 [01:22<00:54,  4.22it/s]
+ 58%|█████▊    | 314/540 [01:23<01:01,  3.67it/s]
+ 58%|█████▊    | 315/540 [01:24<01:10,  3.19it/s]
+ 59%|█████▊    | 316/540 [01:24<01:10,  3.16it/s]
+ 59%|█████▊    | 317/540 [01:24<01:01,  3.62it/s]
+ 59%|█████▉    | 320/540 [01:24<00:37,  5.91it/s]
+ 59%|█████▉    | 321/540 [01:25<00:38,  5.64it/s]
+ 60%|█████▉    | 322/540 [01:25<00:46,  4.70it/s]
+ 60%|█████▉    | 323/540 [01:25<00:50,  4.31it/s]
+ 60%|██████    | 325/540 [01:26<01:10,  3.06it/s]
+ 60%|██████    | 326/540 [01:27<01:11,  2.98it/s]
+ 61%|██████    | 327/540 [01:27<01:05,  3.25it/s]
+ 61%|██████    | 328/540 [01:27<01:02,  3.39it/s]
+ 61%|██████    | 329/540 [01:27<00:53,  3.91it/s]
+ 61%|██████▏   | 331/540 [01:27<00:39,  5.33it/s]
+ 61%|██████▏   | 332/540 [01:28<00:49,  4.24it/s]
+ 62%|██████▏   | 337/540 [01:28<00:32,  6.19it/s]
+ 63%|██████▎   | 338/540 [01:29<00:37,  5.34it/s]
+ 63%|██████▎   | 339/540 [01:29<00:37,  5.39it/s]
+ 63%|██████▎   | 341/540 [01:29<00:31,  6.30it/s]
+ 63%|██████▎   | 342/540 [01:29<00:32,  6.18it/s]
+ 64%|██████▎   | 344/540 [01:29<00:27,  7.08it/s]
+ 64%|██████▍   | 345/540 [01:30<00:27,  7.11it/s]
+ 64%|██████▍   | 346/540 [01:30<00:32,  5.96it/s]
+ 64%|██████▍   | 347/540 [01:30<00:37,  5.16it/s]
+ 65%|██████▍   | 349/540 [01:30<00:27,  6.98it/s]
+ 65%|██████▍   | 350/540 [01:31<00:32,  5.82it/s]
+ 65%|██████▌   | 351/540 [01:31<00:33,  5.66it/s]
+ 65%|██████▌   | 352/540 [01:31<00:50,  3.73it/s]
+ 65%|██████▌   | 353/540 [01:32<00:51,  3.63it/s]
+ 66%|██████▌   | 356/540 [01:32<00:34,  5.26it/s]
+ 66%|██████▋   | 358/540 [01:32<00:30,  5.96it/s]
+ 66%|██████▋   | 359/540 [01:33<00:51,  3.51it/s]
+ 67%|██████▋   | 360/540 [01:33<00:49,  3.65it/s]
+ 67%|██████▋   | 361/540 [01:33<00:43,  4.16it/s]
+ 67%|██████▋   | 362/540 [01:34<00:44,  3.98it/s]
+ 67%|██████▋   | 363/540 [01:34<00:40,  4.37it/s]
+ 67%|██████▋   | 364/540 [01:34<00:39,  4.43it/s]
+ 68%|██████▊   | 365/540 [01:35<01:06,  2.62it/s]
+ 68%|██████▊   | 366/540 [01:35<00:53,  3.24it/s]
+ 68%|██████▊   | 367/540 [01:36<01:22,  2.09it/s]
+ 68%|██████▊   | 368/540 [01:36<01:30,  1.90it/s]
+ 69%|██████▊   | 371/540 [01:37<00:42,  3.95it/s]
+ 69%|██████▉   | 374/540 [01:37<00:31,  5.20it/s]
+ 70%|██████▉   | 376/540 [01:37<00:25,  6.52it/s]
+ 70%|███████   | 378/540 [01:37<00:29,  5.42it/s]
+ 70%|███████   | 379/540 [01:38<00:37,  4.29it/s]
+ 71%|███████   | 381/540 [01:38<00:27,  5.68it/s]
+ 71%|███████   | 382/540 [01:38<00:32,  4.88it/s]
+ 71%|███████   | 383/540 [01:39<00:34,  4.56it/s]
+ 71%|███████   | 384/540 [01:39<00:47,  3.30it/s]
+ 71%|███████▏  | 385/540 [01:40<00:49,  3.15it/s]
+ 71%|███████▏  | 386/540 [01:40<00:54,  2.85it/s]
+ 72%|███████▏  | 388/540 [01:40<00:35,  4.33it/s]
+ 72%|███████▏  | 389/540 [01:41<00:40,  3.76it/s]
+ 72%|███████▏  | 390/540 [01:41<00:46,  3.20it/s]
+ 72%|███████▏  | 391/540 [01:42<01:24,  1.76it/s]
+ 73%|███████▎  | 392/540 [01:42<01:06,  2.22it/s]
+ 73%|███████▎  | 393/540 [01:43<00:52,  2.78it/s]
+ 73%|███████▎  | 394/540 [01:43<00:54,  2.67it/s]
+ 73%|███████▎  | 395/540 [01:43<00:43,  3.36it/s]
+ 73%|███████▎  | 396/540 [01:44<01:01,  2.35it/s]
+ 74%|███████▎  | 397/540 [01:44<01:05,  2.19it/s]
+ 74%|███████▎  | 398/540 [01:45<00:52,  2.73it/s]
+ 74%|███████▍  | 399/540 [01:45<00:52,  2.69it/s]
+ 74%|███████▍  | 400/540 [01:45<00:52,  2.67it/s]
+ 74%|███████▍  | 402/540 [01:46<00:49,  2.81it/s]
+ 75%|███████▍  | 403/540 [01:46<00:43,  3.18it/s]
+ 75%|███████▍  | 404/540 [01:47<00:48,  2.79it/s]
+ 75%|███████▌  | 405/540 [01:47<00:39,  3.46it/s]
+ 75%|███████▌  | 406/540 [01:47<00:51,  2.62it/s]
+ 75%|███████▌  | 407/540 [01:47<00:41,  3.22it/s]
+ 76%|███████▌  | 409/540 [01:48<00:41,  3.16it/s]
+ 76%|███████▌  | 411/540 [01:48<00:28,  4.58it/s]
+ 76%|███████▋  | 412/540 [01:49<00:44,  2.86it/s]
+ 76%|███████▋  | 413/540 [01:50<00:58,  2.16it/s]
+ 77%|███████▋  | 414/540 [01:50<00:50,  2.48it/s]
+ 77%|███████▋  | 415/540 [01:50<00:46,  2.71it/s]
+ 77%|███████▋  | 416/540 [01:51<00:38,  3.21it/s]
+ 77%|███████▋  | 418/540 [01:51<00:26,  4.56it/s]
+ 78%|███████▊  | 419/540 [01:51<00:29,  4.17it/s]
+ 78%|███████▊  | 420/540 [01:51<00:33,  3.62it/s]
+ 78%|███████▊  | 421/540 [01:52<00:37,  3.16it/s]
+ 78%|███████▊  | 422/540 [01:52<00:40,  2.88it/s]
+ 79%|███████▊  | 424/540 [01:53<00:27,  4.15it/s]
+ 79%|███████▉  | 426/540 [01:53<00:21,  5.18it/s]
+ 79%|███████▉  | 427/540 [01:53<00:20,  5.39it/s]
+ 79%|███████▉  | 428/540 [01:54<00:31,  3.53it/s]
+ 79%|███████▉  | 429/540 [01:54<00:26,  4.14it/s]
+ 80%|████████  | 432/540 [01:54<00:21,  5.08it/s]
+ 80%|████████  | 433/540 [01:54<00:22,  4.76it/s]
+ 81%|████████  | 436/540 [01:55<00:17,  5.80it/s]
+ 81%|████████  | 438/540 [01:55<00:19,  5.14it/s]
+ 81%|████████▏ | 439/540 [01:56<00:22,  4.55it/s]
+ 82%|████████▏ | 442/540 [01:57<00:29,  3.31it/s]
+ 82%|████████▏ | 443/540 [01:57<00:26,  3.68it/s]
+ 82%|████████▏ | 444/540 [01:57<00:23,  4.11it/s]
+ 82%|████████▏ | 445/540 [01:58<00:27,  3.44it/s]
+ 83%|████████▎ | 446/540 [01:58<00:38,  2.42it/s]
+ 83%|████████▎ | 447/540 [01:59<00:56,  1.65it/s]
+ 83%|████████▎ | 448/540 [02:00<00:50,  1.84it/s]
+ 83%|████████▎ | 449/540 [02:00<00:39,  2.33it/s]
+ 84%|████████▎ | 451/540 [02:00<00:29,  2.97it/s]
+ 84%|████████▎ | 452/540 [02:01<00:27,  3.23it/s]
+ 84%|████████▍ | 453/540 [02:01<00:23,  3.72it/s]
+ 84%|████████▍ | 454/540 [02:01<00:31,  2.71it/s]
+ 84%|████████▍ | 456/540 [02:02<00:21,  3.87it/s]
+ 85%|████████▍ | 458/540 [02:02<00:15,  5.21it/s]
+ 86%|████████▌ | 462/540 [02:02<00:10,  7.14it/s]
+ 86%|████████▌ | 463/540 [02:03<00:13,  5.65it/s]
+ 86%|████████▌ | 464/540 [02:03<00:14,  5.29it/s]
+ 86%|████████▌ | 465/540 [02:04<00:25,  2.99it/s]
+ 86%|████████▋ | 466/540 [02:04<00:21,  3.47it/s]
+ 87%|████████▋ | 468/540 [02:04<00:21,  3.32it/s]
+ 87%|████████▋ | 470/540 [02:05<00:25,  2.71it/s]
+ 87%|████████▋ | 472/540 [02:06<00:27,  2.46it/s]
+ 88%|████████▊ | 474/540 [02:07<00:24,  2.67it/s]
+ 88%|████████▊ | 475/540 [02:07<00:22,  2.92it/s]
+ 88%|████████▊ | 476/540 [02:09<00:35,  1.79it/s]
+ 89%|████████▊ | 478/540 [02:09<00:24,  2.55it/s]
+ 89%|████████▊ | 479/540 [02:10<00:31,  1.95it/s]
+ 89%|████████▉ | 480/540 [02:10<00:26,  2.28it/s]
+ 89%|████████▉ | 481/540 [02:10<00:23,  2.52it/s]
+ 89%|████████▉ | 482/540 [02:11<00:21,  2.64it/s]
+ 89%|████████▉ | 483/540 [02:11<00:18,  3.13it/s]
+ 90%|████████▉ | 484/540 [02:11<00:17,  3.26it/s]
+ 90%|████████▉ | 485/540 [02:11<00:15,  3.49it/s]
+ 90%|█████████ | 486/540 [02:12<00:20,  2.58it/s]
+ 90%|█████████ | 488/540 [02:12<00:12,  4.26it/s]
+ 91%|█████████ | 489/540 [02:13<00:19,  2.64it/s]
+ 91%|█████████ | 490/540 [02:13<00:21,  2.29it/s]
+ 91%|█████████ | 491/540 [02:14<00:17,  2.75it/s]
+ 91%|█████████ | 492/540 [02:14<00:16,  2.97it/s]
+ 91%|█████████▏| 494/540 [02:14<00:10,  4.56it/s]
+ 92%|█████████▏| 495/540 [02:14<00:09,  4.82it/s]
+ 92%|█████████▏| 496/540 [02:14<00:08,  5.41it/s]
+ 92%|█████████▏| 497/540 [02:15<00:08,  5.00it/s]
+ 92%|█████████▏| 499/540 [02:16<00:13,  2.98it/s]
+ 93%|█████████▎| 500/540 [02:17<00:21,  1.88it/s]
+ 93%|█████████▎| 501/540 [02:17<00:18,  2.08it/s]
+ 93%|█████████▎| 502/540 [02:17<00:15,  2.45it/s]
+ 93%|█████████▎| 503/540 [02:17<00:11,  3.09it/s]
+ 93%|█████████▎| 504/540 [02:18<00:13,  2.76it/s]
+ 94%|█████████▎| 505/540 [02:18<00:12,  2.87it/s]
+ 94%|█████████▍| 507/540 [02:19<00:11,  2.84it/s]
+ 94%|█████████▍| 508/540 [02:19<00:12,  2.62it/s]
+ 94%|█████████▍| 509/540 [02:20<00:15,  2.03it/s]
+ 94%|█████████▍| 510/540 [02:20<00:13,  2.19it/s]
+ 95%|█████████▍| 511/540 [02:21<00:11,  2.49it/s]
+ 95%|█████████▍| 512/540 [02:21<00:09,  3.04it/s]
+ 95%|█████████▌| 513/540 [02:22<00:12,  2.23it/s]
+ 95%|█████████▌| 514/540 [02:22<00:12,  2.10it/s]
+ 96%|█████████▌| 517/540 [02:22<00:05,  4.18it/s]
+ 96%|█████████▌| 518/540 [02:23<00:06,  3.51it/s]
+ 96%|█████████▌| 519/540 [02:24<00:10,  2.02it/s]
+ 96%|█████████▋| 521/540 [02:24<00:06,  2.82it/s]
+ 97%|█████████▋| 522/540 [02:24<00:05,  3.27it/s]
+ 97%|█████████▋| 523/540 [02:25<00:07,  2.16it/s]
+ 97%|█████████▋| 524/540 [02:26<00:07,  2.12it/s]
+ 97%|█████████▋| 525/540 [02:26<00:07,  2.09it/s]
+ 97%|█████████▋| 526/540 [02:27<00:05,  2.53it/s]
+ 98%|█████████▊| 527/540 [02:27<00:04,  3.08it/s]
+ 98%|█████████▊| 529/540 [02:27<00:02,  4.94it/s]
+ 98%|█████████▊| 530/540 [02:27<00:02,  3.50it/s]
+ 98%|█████████▊| 531/540 [02:28<00:02,  3.03it/s]
+ 99%|█████████▊| 532/540 [02:30<00:06,  1.19it/s]
+ 99%|█████████▊| 533/540 [02:32<00:07,  1.04s/it]
+ 99%|█████████▉| 534/540 [02:32<00:04,  1.24it/s]
+ 99%|█████████▉| 535/540 [02:32<00:03,  1.45it/s]
+ 99%|█████████▉| 536/540 [02:33<00:02,  1.39it/s]
+ 99%|█████████▉| 537/540 [02:34<00:01,  1.52it/s]
+100%|█████████▉| 539/540 [02:34<00:00,  2.42it/s]
+100%|██████████| 540/540 [02:34<00:00,  3.50it/s]
+/lambda/nfs/ese6800/predbatch/third_party/vllm/vllm/benchmarks/serve.py:1271: UserWarning: All requests failed. This is likely due to a misconfiguration on the benchmark arguments.
+  metrics, actual_output_lens = calculate_metrics(
+Failed requests during benchmark run detected (capping to 10):
+Error 0: Traceback (most recent call last):
+  File "/lambda/nfs/ese6800/predbatch/.venv/lib/python3.12/site-packages/aiohttp/connector.py", line 1322, in _wrap_create_connection
+    sock = await aiohappyeyeballs.start_connection(
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/lambda/nfs/ese6800/predbatch/.venv/lib/python3.12/site-packages/aiohappyeyeballs/impl.py", line 124, in start_connection
+    raise first_exception
+  File "/lambda/nfs/ese6800/predbatch/.venv/lib/python3.12/site-packages/aiohappyeyeballs/impl.py", line 75, in start_connection
+    sock = await _connect_sock(
+           ^^^^^^^^^^^^^^^^^^^^
+  File "/lambda/nfs/ese6800/predbatch/.venv/lib/python3.12/site-packages/aiohappyeyeballs/impl.py", line 210, in _connect_sock
+    await loop.sock_connect(sock, address)
+  File "/lambda/nfs/ese6800/uv-python/cpython-3.12.16-linux-x86_64-gnu/lib/python3.12/asyncio/selector_events.py", line 651, in sock_connect
+    return await fut
+           ^^^^^^^^^
+  File "/lambda/nfs/ese6800/uv-python/cpython-3.12.16-linux-x86_64-gnu/lib/python3.12/asyncio/selector_events.py", line 691, in _sock_connect_cb
+    raise OSError(err, f'Connect call failed {address}')
+ConnectionRefusedError: [Errno 111] Connect call failed ('127.0.0.1', 8000)
+
+The above exception was the direct cause of the following exception:
+
+Traceback (most recent call last):
+  File "/lambda/nfs/ese6800/predbatch/third_party/vllm/vllm/benchmarks/lib/endpoint_request_func.py", line 257, in async_request_openai_completions
+    async with session.post(url=api_url, json=payload, headers=headers) as response:
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/lambda/nfs/ese6800/predbatch/.venv/lib/python3.12/site-packages/aiohttp/client.py", line 1756, in __aenter__
+    self._resp: _RetType_co = await self._coro
+                              ^^^^^^^^^^^^^^^^
+  File "/lambda/nfs/ese6800/predbatch/.venv/lib/python3.12/site-packages/aiohttp/client.py", line 900, in _request
+    resp = await handler(req)
+           ^^^^^^^^^^^^^^^^^^
+  File "/lambda/nfs/ese6800/predbatch/.venv/lib/python3.12/site-packages/aiohttp/client.py", line 854, in _connect_and_send_request
+    conn = await self._connector.connect(
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/lambda/nfs/ese6800/predbatch/.venv/lib/python3.12/site-packages/aiohttp/connector.py", line 665, in connect
+    proto = await self._create_connection(req, traces, timeout)
+            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/lambda/nfs/ese6800/predbatch/.venv/lib/python3.12/site-packages/aiohttp/connector.py", line 1263, in _create_connection
+    _, proto = await self._create_direct_connection(req, traces, timeout)
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/lambda/nfs/ese6800/predbatch/.venv/lib/python3.12/site-packages/aiohttp/connector.py", line 1641, in _create_direct_connection
+    raise last_exc
+  File "/lambda/nfs/ese6800/predbatch/.venv/lib/python3.12/site-packages/aiohttp/connector.py", line 1610, in _create_direct_connection
+    transp, proto = await self._wrap_create_connection(
+                    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/lambda/nfs/ese6800/predbatch/.venv/lib/python3.12/site-packages/aiohttp/connector.py", line 1345, in _wrap_create_connection
+    raise client_error(req.connection_key, exc) from exc
+aiohttp.client_exceptions.ClientConnectorError: Cannot connect to host 127.0.0.1:8000 ssl:default [Connect call failed ('127.0.0.1', 8000)]
+
+Error 1: Traceback (most recent call last):
+  File "/lambda/nfs/ese6800/predbatch/.venv/lib/python3.12/site-packages/aiohttp/connector.py", line 1322, in _wrap_create_connection
+    sock = await aiohappyeyeballs.start_connection(
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/lambda/nfs/ese6800/predbatch/.venv/lib/python3.12/site-packages/aiohappyeyeballs/impl.py", line 124, in start_connection
+    raise first_exception
+  File "/lambda/nfs/ese6800/predbatch/.venv/lib/python3.12/site-packages/aiohappyeyeballs/impl.py", line 75, in start_connection
+    sock = await _connect_sock(
+           ^^^^^^^^^^^^^^^^^^^^
+  File "/lambda/nfs/ese6800/predbatch/.venv/lib/python3.12/site-packages/aiohappyeyeballs/impl.py", line 210, in _connect_sock
+    await loop.sock_connect(sock, address)
+  File "/lambda/nfs/ese6800/uv-python/cpython-3.12.16-linux-x86_64-gnu/lib/python3.12/asyncio/selector_events.py", line 651, in sock_connect
+    return await fut
+           ^^^^^^^^^
+  File "/lambda/nfs/ese6800/uv-python/cpython-3.12.16-linux-x86_64-gnu/lib/python3.12/asyncio/selector_events.py", line 691, in _sock_connect_cb
+    raise OSError(err, f'Connect call failed {address}')
+ConnectionRefusedError: [Errno 111] Connect call failed ('127.0.0.1', 8000)
+
+The above exception was the direct cause of the following exception:
+
+Traceback (most recent call last):
+  File "/lambda/nfs/ese6800/predbatch/third_party/vllm/vllm/benchmarks/lib/endpoint_request_func.py", line 257, in async_request_openai_completions
+    async with session.post(url=api_url, json=payload, headers=headers) as response:
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/lambda/nfs/ese6800/predbatch/.venv/lib/python3.12/site-packages/aiohttp/client.py", line 1756, in __aenter__
+    self._resp: _RetType_co = await self._coro
+                              ^^^^^^^^^^^^^^^^
+  File "/lambda/nfs/ese6800/predbatch/.venv/lib/python3.12/site-packages/aiohttp/client.py", line 900, in _request
+    resp = await handler(req)
+           ^^^^^^^^^^^^^^^^^^
+  File "/lambda/nfs/ese6800/predbatch/.venv/lib/python3.12/site-packages/aiohttp/client.py", line 854, in _connect_and_send_request
+    conn = await self._connector.connect(
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/lambda/nfs/ese6800/predbatch/.venv/lib/python3.12/site-packages/aiohttp/connector.py", line 665, in connect
+    proto = await self._create_connection(req, traces, timeout)
+            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/lambda/nfs/ese6800/predbatch/.venv/lib/python3.12/site-packages/aiohttp/connector.py", line 1263, in _create_connection
+    _, proto = await self._create_direct_connection(req, traces, timeout)
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/lambda/nfs/ese6800/predbatch/.venv/lib/python3.12/site-packages/aiohttp/connector.py", line 1641, in _create_direct_connection
+    raise last_exc
+  File "/lambda/nfs/ese6800/predbatch/.venv/lib/python3.12/site-packages/aiohttp/connector.py", line 1610, in _create_direct_connection
+    transp, proto = await self._wrap_create_connection(
+                    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/lambda/nfs/ese6800/predbatch/.venv/lib/python3.12/site-packages/aiohttp/connector.py", line 1345, in _wrap_create_connection
+    raise client_error(req.connection_key, exc) from exc
+aiohttp.client_exceptions.ClientConnectorError: Cannot connect to host 127.0.0.1:8000 ssl:default [Connect call failed ('127.0.0.1', 8000)]
+
+Error 2: Traceback (most recent call last):
+  File "/lambda/nfs/ese6800/predbatch/.venv/lib/python3.12/site-packages/aiohttp/connector.py", line 1322, in _wrap_create_connection
+    sock = await aiohappyeyeballs.start_connection(
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/lambda/nfs/ese6800/predbatch/.venv/lib/python3.12/site-packages/aiohappyeyeballs/impl.py", line 124, in start_connection
+    raise first_exception
+  File "/lambda/nfs/ese6800/predbatch/.venv/lib/python3.12/site-packages/aiohappyeyeballs/impl.py", line 75, in start_connection
+    sock = await _connect_sock(
+           ^^^^^^^^^^^^^^^^^^^^
+  File "/lambda/nfs/ese6800/predbatch/.venv/lib/python3.12/site-packages/aiohappyeyeballs/impl.py", line 210, in _connect_sock
+    await loop.sock_connect(sock, address)
+  File "/lambda/nfs/ese6800/uv-python/cpython-3.12.16-linux-x86_64-gnu/lib/python3.12/asyncio/selector_events.py", line 651, in sock_connect
+    return await fut
+           ^^^^^^^^^
+  File "/lambda/nfs/ese6800/uv-python/cpython-3.12.16-linux-x86_64-gnu/lib/python3.12/asyncio/selector_events.py", line 691, in _sock_connect_cb
+    raise OSError(err, f'Connect call failed {address}')
+ConnectionRefusedError: [Errno 111] Connect call failed ('127.0.0.1', 8000)
+
+The above exception was the direct cause of the following exception:
+
+Traceback (most recent call last):
+  File "/lambda/nfs/ese6800/predbatch/third_party/vllm/vllm/benchmarks/lib/endpoint_request_func.py", line 257, in async_request_openai_completions
+    async with session.post(url=api_url, json=payload, headers=headers) as response:
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/lambda/nfs/ese6800/predbatch/.venv/lib/python3.12/site-packages/aiohttp/client.py", line 1756, in __aenter__
+    self._resp: _RetType_co = await self._coro
+                              ^^^^^^^^^^^^^^^^
+  File "/lambda/nfs/ese6800/predbatch/.venv/lib/python3.12/site-packages/aiohttp/client.py", line 900, in _request
+    resp = await handler(req)
+           ^^^^^^^^^^^^^^^^^^
+  File "/lambda/nfs/ese6800/predbatch/.venv/lib/python3.12/site-packages/aiohttp/client.py", line 854, in _connect_and_send_request
+    conn = await self._connector.connect(
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/lambda/nfs/ese6800/predbatch/.venv/lib/python3.12/site-packages/aiohttp/connector.py", line 665, in connect
+    proto = await self._create_connection(req, traces, timeout)
+            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/lambda/nfs/ese6800/predbatch/.venv/lib/python3.12/site-packages/aiohttp/connector.py", line 1263, in _create_connection
+    _, proto = await self._create_direct_connection(req, traces, timeout)
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/lambda/nfs/ese6800/predbatch/.venv/lib/python3.12/site-packages/aiohttp/connector.py", line 1641, in _create_direct_connection
+    raise last_exc
+  File "/lambda/nfs/ese6800/predbatch/.venv/lib/python3.12/site-packages/aiohttp/connector.py", line 1610, in _create_direct_connection
+    transp, proto = await self._wrap_create_connection(
+                    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/lambda/nfs/ese6800/predbatch/.venv/lib/python3.12/site-packages/aiohttp/connector.py", line 1345, in _wrap_create_connection
+    raise client_error(req.connection_key, exc) from exc
+aiohttp.client_exceptions.ClientConnectorError: Cannot connect to host 127.0.0.1:8000 ssl:default [Connect call failed ('127.0.0.1', 8000)]
+
+Error 3: Traceback (most recent call last):
+  File "/lambda/nfs/ese6800/predbatch/.venv/lib/python3.12/site-packages/aiohttp/connector.py", line 1322, in _wrap_create_connection
+    sock = await aiohappyeyeballs.start_connection(
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/lambda/nfs/ese6800/predbatch/.venv/lib/python3.12/site-packages/aiohappyeyeballs/impl.py", line 124, in start_connection
+    raise first_exception
+  File "/lambda/nfs/ese6800/predbatch/.venv/lib/python3.12/site-packages/aiohappyeyeballs/impl.py", line 75, in start_connection
+    sock = await _connect_sock(
+           ^^^^^^^^^^^^^^^^^^^^
+  File "/lambda/nfs/ese6800/predbatch/.venv/lib/python3.12/site-packages/aiohappyeyeballs/impl.py", line 210, in _connect_sock
+    await loop.sock_connect(sock, address)
+  File "/lambda/nfs/ese6800/uv-python/cpython-3.12.16-linux-x86_64-gnu/lib/python3.12/asyncio/selector_events.py", line 651, in sock_connect
+    return await fut
+           ^^^^^^^^^
+  File "/lambda/nfs/ese6800/uv-python/cpython-3.12.16-linux-x86_64-gnu/lib/python3.12/asyncio/selector_events.py", line 691, in _sock_connect_cb
+    raise OSError(err, f'Connect call failed {address}')
+ConnectionRefusedError: [Errno 111] Connect call failed ('127.0.0.1', 8000)
+
+The above exception was the direct cause of the following exception:
+
+Traceback (most recent call last):
+  File "/lambda/nfs/ese6800/predbatch/third_party/vllm/vllm/benchmarks/lib/endpoint_request_func.py", line 257, in async_request_openai_completions
+    async with session.post(url=api_url, json=payload, headers=headers) as response:
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/lambda/nfs/ese6800/predbatch/.venv/lib/python3.12/site-packages/aiohttp/client.py", line 1756, in __aenter__
+    self._resp: _RetType_co = await self._coro
+                              ^^^^^^^^^^^^^^^^
+  File "/lambda/nfs/ese6800/predbatch/.venv/lib/python3.12/site-packages/aiohttp/client.py", line 900, in _request
+    resp = await handler(req)
+           ^^^^^^^^^^^^^^^^^^
+  File "/lambda/nfs/ese6800/predbatch/.venv/lib/python3.12/site-packages/aiohttp/client.py", line 854, in _connect_and_send_request
+    conn = await self._connector.connect(
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/lambda/nfs/ese6800/predbatch/.venv/lib/python3.12/site-packages/aiohttp/connector.py", line 665, in connect
+    proto = await self._create_connection(req, traces, timeout)
+            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/lambda/nfs/ese6800/predbatch/.venv/lib/python3.12/site-packages/aiohttp/connector.py", line 1263, in _create_connection
+    _, proto = await self._create_direct_connection(req, traces, timeout)
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/lambda/nfs/ese6800/predbatch/.venv/lib/python3.12/site-packages/aiohttp/connector.py", line 1641, in _create_direct_connection
+    raise last_exc
+  File "/lambda/nfs/ese6800/predbatch/.venv/lib/python3.12/site-packages/aiohttp/connector.py", line 1610, in _create_direct_connection
+    transp, proto = await self._wrap_create_connection(
+                    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/lambda/nfs/ese6800/predbatch/.venv/lib/python3.12/site-packages/aiohttp/connector.py", line 1345, in _wrap_create_connection
+    raise client_error(req.connection_key, exc) from exc
+aiohttp.client_exceptions.ClientConnectorError: Cannot connect to host 127.0.0.1:8000 ssl:default [Connect call failed ('127.0.0.1', 8000)]
+
+Error 4: Traceback (most recent call last):
+  File "/lambda/nfs/ese6800/predbatch/.venv/lib/python3.12/site-packages/aiohttp/connector.py", line 1322, in _wrap_create_connection
+    sock = await aiohappyeyeballs.start_connection(
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/lambda/nfs/ese6800/predbatch/.venv/lib/python3.12/site-packages/aiohappyeyeballs/impl.py", line 124, in start_connection
+    raise first_exception
+  File "/lambda/nfs/ese6800/predbatch/.venv/lib/python3.12/site-packages/aiohappyeyeballs/impl.py", line 75, in start_connection
+    sock = await _connect_sock(
+           ^^^^^^^^^^^^^^^^^^^^
+  File "/lambda/nfs/ese6800/predbatch/.venv/lib/python3.12/site-packages/aiohappyeyeballs/impl.py", line 210, in _connect_sock
+    await loop.sock_connect(sock, address)
+  File "/lambda/nfs/ese6800/uv-python/cpython-3.12.16-linux-x86_64-gnu/lib/python3.12/asyncio/selector_events.py", line 651, in sock_connect
+    return await fut
+           ^^^^^^^^^
+  File "/lambda/nfs/ese6800/uv-python/cpython-3.12.16-linux-x86_64-gnu/lib/python3.12/asyncio/selector_events.py", line 691, in _sock_connect_cb
+    raise OSError(err, f'Connect call failed {address}')
+ConnectionRefusedError: [Errno 111] Connect call failed ('127.0.0.1', 8000)
+
+The above exception was the direct cause of the following exception:
+
+Traceback (most recent call last):
+  File "/lambda/nfs/ese6800/predbatch/third_party/vllm/vllm/benchmarks/lib/endpoint_request_func.py", line 257, in async_request_openai_completions
+    async with session.post(url=api_url, json=payload, headers=headers) as response:
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/lambda/nfs/ese6800/predbatch/.venv/lib/python3.12/site-packages/aiohttp/client.py", line 1756, in __aenter__
+    self._resp: _RetType_co = await self._coro
+                              ^^^^^^^^^^^^^^^^
+  File "/lambda/nfs/ese6800/predbatch/.venv/lib/python3.12/site-packages/aiohttp/client.py", line 900, in _request
+    resp = await handler(req)
+           ^^^^^^^^^^^^^^^^^^
+  File "/lambda/nfs/ese6800/predbatch/.venv/lib/python3.12/site-packages/aiohttp/client.py", line 854, in _connect_and_send_request
+    conn = await self._connector.connect(
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/lambda/nfs/ese6800/predbatch/.venv/lib/python3.12/site-packages/aiohttp/connector.py", line 665, in connect
+    proto = await self._create_connection(req, traces, timeout)
+            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/lambda/nfs/ese6800/predbatch/.venv/lib/python3.12/site-packages/aiohttp/connector.py", line 1263, in _create_connection
+    _, proto = await self._create_direct_connection(req, traces, timeout)
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/lambda/nfs/ese6800/predbatch/.venv/lib/python3.12/site-packages/aiohttp/connector.py", line 1641, in _create_direct_connection
+    raise last_exc
+  File "/lambda/nfs/ese6800/predbatch/.venv/lib/python3.12/site-packages/aiohttp/connector.py", line 1610, in _create_direct_connection
+    transp, proto = await self._wrap_create_connection(
+                    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/lambda/nfs/ese6800/predbatch/.venv/lib/python3.12/site-packages/aiohttp/connector.py", line 1345, in _wrap_create_connection
+    raise client_error(req.connection_key, exc) from exc
+aiohttp.client_exceptions.ClientConnectorError: Cannot connect to host 127.0.0.1:8000 ssl:default [Connect call failed ('127.0.0.1', 8000)]
+
+Error 5: Traceback (most recent call last):
+  File "/lambda/nfs/ese6800/predbatch/.venv/lib/python3.12/site-packages/aiohttp/connector.py", line 1322, in _wrap_create_connection
+    sock = await aiohappyeyeballs.start_connection(
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/lambda/nfs/ese6800/predbatch/.venv/lib/python3.12/site-packages/aiohappyeyeballs/impl.py", line 124, in start_connection
+    raise first_exception
+  File "/lambda/nfs/ese6800/predbatch/.venv/lib/python3.12/site-packages/aiohappyeyeballs/impl.py", line 75, in start_connection
+    sock = await _connect_sock(
+           ^^^^^^^^^^^^^^^^^^^^
+  File "/lambda/nfs/ese6800/predbatch/.venv/lib/python3.12/site-packages/aiohappyeyeballs/impl.py", line 210, in _connect_sock
+    await loop.sock_connect(sock, address)
+  File "/lambda/nfs/ese6800/uv-python/cpython-3.12.16-linux-x86_64-gnu/lib/python3.12/asyncio/selector_events.py", line 651, in sock_connect
+    return await fut
+           ^^^^^^^^^
+  File "/lambda/nfs/ese6800/uv-python/cpython-3.12.16-linux-x86_64-gnu/lib/python3.12/asyncio/selector_events.py", line 691, in _sock_connect_cb
+    raise OSError(err, f'Connect call failed {address}')
+ConnectionRefusedError: [Errno 111] Connect call failed ('127.0.0.1', 8000)
+
+The above exception was the direct cause of the following exception:
+
+Traceback (most recent call last):
+  File "/lambda/nfs/ese6800/predbatch/third_party/vllm/vllm/benchmarks/lib/endpoint_request_func.py", line 257, in async_request_openai_completions
+    async with session.post(url=api_url, json=payload, headers=headers) as response:
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/lambda/nfs/ese6800/predbatch/.venv/lib/python3.12/site-packages/aiohttp/client.py", line 1756, in __aenter__
+    self._resp: _RetType_co = await self._coro
+                              ^^^^^^^^^^^^^^^^
+  File "/lambda/nfs/ese6800/predbatch/.venv/lib/python3.12/site-packages/aiohttp/client.py", line 900, in _request
+    resp = await handler(req)
+           ^^^^^^^^^^^^^^^^^^
+  File "/lambda/nfs/ese6800/predbatch/.venv/lib/python3.12/site-packages/aiohttp/client.py", line 854, in _connect_and_send_request
+    conn = await self._connector.connect(
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/lambda/nfs/ese6800/predbatch/.venv/lib/python3.12/site-packages/aiohttp/connector.py", line 665, in connect
+    proto = await self._create_connection(req, traces, timeout)
+            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/lambda/nfs/ese6800/predbatch/.venv/lib/python3.12/site-packages/aiohttp/connector.py", line 1263, in _create_connection
+    _, proto = await self._create_direct_connection(req, traces, timeout)
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/lambda/nfs/ese6800/predbatch/.venv/lib/python3.12/site-packages/aiohttp/connector.py", line 1641, in _create_direct_connection
+    raise last_exc
+  File "/lambda/nfs/ese6800/predbatch/.venv/lib/python3.12/site-packages/aiohttp/connector.py", line 1610, in _create_direct_connection
+    transp, proto = await self._wrap_create_connection(
+                    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/lambda/nfs/ese6800/predbatch/.venv/lib/python3.12/site-packages/aiohttp/connector.py", line 1345, in _wrap_create_connection
+    raise client_error(req.connection_key, exc) from exc
+aiohttp.client_exceptions.ClientConnectorError: Cannot connect to host 127.0.0.1:8000 ssl:default [Connect call failed ('127.0.0.1', 8000)]
+
+Error 6: Traceback (most recent call last):
+  File "/lambda/nfs/ese6800/predbatch/.venv/lib/python3.12/site-packages/aiohttp/connector.py", line 1322, in _wrap_create_connection
+    sock = await aiohappyeyeballs.start_connection(
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/lambda/nfs/ese6800/predbatch/.venv/lib/python3.12/site-packages/aiohappyeyeballs/impl.py", line 124, in start_connection
+    raise first_exception
+  File "/lambda/nfs/ese6800/predbatch/.venv/lib/python3.12/site-packages/aiohappyeyeballs/impl.py", line 75, in start_connection
+    sock = await _connect_sock(
+           ^^^^^^^^^^^^^^^^^^^^
+  File "/lambda/nfs/ese6800/predbatch/.venv/lib/python3.12/site-packages/aiohappyeyeballs/impl.py", line 210, in _connect_sock
+    await loop.sock_connect(sock, address)
+  File "/lambda/nfs/ese6800/uv-python/cpython-3.12.16-linux-x86_64-gnu/lib/python3.12/asyncio/selector_events.py", line 651, in sock_connect
+    return await fut
+           ^^^^^^^^^
+  File "/lambda/nfs/ese6800/uv-python/cpython-3.12.16-linux-x86_64-gnu/lib/python3.12/asyncio/selector_events.py", line 691, in _sock_connect_cb
+    raise OSError(err, f'Connect call failed {address}')
+ConnectionRefusedError: [Errno 111] Connect call failed ('127.0.0.1', 8000)
+
+The above exception was the direct cause of the following exception:
+
+Traceback (most recent call last):
+  File "/lambda/nfs/ese6800/predbatch/third_party/vllm/vllm/benchmarks/lib/endpoint_request_func.py", line 257, in async_request_openai_completions
+    async with session.post(url=api_url, json=payload, headers=headers) as response:
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/lambda/nfs/ese6800/predbatch/.venv/lib/python3.12/site-packages/aiohttp/client.py", line 1756, in __aenter__
+    self._resp: _RetType_co = await self._coro
+                              ^^^^^^^^^^^^^^^^
+  File "/lambda/nfs/ese6800/predbatch/.venv/lib/python3.12/site-packages/aiohttp/client.py", line 900, in _request
+    resp = await handler(req)
+           ^^^^^^^^^^^^^^^^^^
+  File "/lambda/nfs/ese6800/predbatch/.venv/lib/python3.12/site-packages/aiohttp/client.py", line 854, in _connect_and_send_request
+    conn = await self._connector.connect(
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/lambda/nfs/ese6800/predbatch/.venv/lib/python3.12/site-packages/aiohttp/connector.py", line 665, in connect
+    proto = await self._create_connection(req, traces, timeout)
+            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/lambda/nfs/ese6800/predbatch/.venv/lib/python3.12/site-packages/aiohttp/connector.py", line 1263, in _create_connection
+    _, proto = await self._create_direct_connection(req, traces, timeout)
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/lambda/nfs/ese6800/predbatch/.venv/lib/python3.12/site-packages/aiohttp/connector.py", line 1641, in _create_direct_connection
+    raise last_exc
+  File "/lambda/nfs/ese6800/predbatch/.venv/lib/python3.12/site-packages/aiohttp/connector.py", line 1610, in _create_direct_connection
+    transp, proto = await self._wrap_create_connection(
+                    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/lambda/nfs/ese6800/predbatch/.venv/lib/python3.12/site-packages/aiohttp/connector.py", line 1345, in _wrap_create_connection
+    raise client_error(req.connection_key, exc) from exc
+aiohttp.client_exceptions.ClientConnectorError: Cannot connect to host 127.0.0.1:8000 ssl:default [Connect call failed ('127.0.0.1', 8000)]
+
+Error 7: Traceback (most recent call last):
+  File "/lambda/nfs/ese6800/predbatch/.venv/lib/python3.12/site-packages/aiohttp/connector.py", line 1322, in _wrap_create_connection
+    sock = await aiohappyeyeballs.start_connection(
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/lambda/nfs/ese6800/predbatch/.venv/lib/python3.12/site-packages/aiohappyeyeballs/impl.py", line 124, in start_connection
+    raise first_exception
+  File "/lambda/nfs/ese6800/predbatch/.venv/lib/python3.12/site-packages/aiohappyeyeballs/impl.py", line 75, in start_connection
+    sock = await _connect_sock(
+           ^^^^^^^^^^^^^^^^^^^^
+  File "/lambda/nfs/ese6800/predbatch/.venv/lib/python3.12/site-packages/aiohappyeyeballs/impl.py", line 210, in _connect_sock
+    await loop.sock_connect(sock, address)
+  File "/lambda/nfs/ese6800/uv-python/cpython-3.12.16-linux-x86_64-gnu/lib/python3.12/asyncio/selector_events.py", line 651, in sock_connect
+    return await fut
+           ^^^^^^^^^
+  File "/lambda/nfs/ese6800/uv-python/cpython-3.12.16-linux-x86_64-gnu/lib/python3.12/asyncio/selector_events.py", line 691, in _sock_connect_cb
+    raise OSError(err, f'Connect call failed {address}')
+ConnectionRefusedError: [Errno 111] Connect call failed ('127.0.0.1', 8000)
+
+The above exception was the direct cause of the following exception:
+
+Traceback (most recent call last):
+  File "/lambda/nfs/ese6800/predbatch/third_party/vllm/vllm/benchmarks/lib/endpoint_request_func.py", line 257, in async_request_openai_completions
+    async with session.post(url=api_url, json=payload, headers=headers) as response:
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/lambda/nfs/ese6800/predbatch/.venv/lib/python3.12/site-packages/aiohttp/client.py", line 1756, in __aenter__
+    self._resp: _RetType_co = await self._coro
+                              ^^^^^^^^^^^^^^^^
+  File "/lambda/nfs/ese6800/predbatch/.venv/lib/python3.12/site-packages/aiohttp/client.py", line 900, in _request
+    resp = await handler(req)
+           ^^^^^^^^^^^^^^^^^^
+  File "/lambda/nfs/ese6800/predbatch/.venv/lib/python3.12/site-packages/aiohttp/client.py", line 854, in _connect_and_send_request
+    conn = await self._connector.connect(
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/lambda/nfs/ese6800/predbatch/.venv/lib/python3.12/site-packages/aiohttp/connector.py", line 665, in connect
+    proto = await self._create_connection(req, traces, timeout)
+            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/lambda/nfs/ese6800/predbatch/.venv/lib/python3.12/site-packages/aiohttp/connector.py", line 1263, in _create_connection
+    _, proto = await self._create_direct_connection(req, traces, timeout)
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/lambda/nfs/ese6800/predbatch/.venv/lib/python3.12/site-packages/aiohttp/connector.py", line 1641, in _create_direct_connection
+    raise last_exc
+  File "/lambda/nfs/ese6800/predbatch/.venv/lib/python3.12/site-packages/aiohttp/connector.py", line 1610, in _create_direct_connection
+    transp, proto = await self._wrap_create_connection(
+                    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/lambda/nfs/ese6800/predbatch/.venv/lib/python3.12/site-packages/aiohttp/connector.py", line 1345, in _wrap_create_connection
+    raise client_error(req.connection_key, exc) from exc
+aiohttp.client_exceptions.ClientConnectorError: Cannot connect to host 127.0.0.1:8000 ssl:default [Connect call failed ('127.0.0.1', 8000)]
+
+Error 8: Traceback (most recent call last):
+  File "/lambda/nfs/ese6800/predbatch/.venv/lib/python3.12/site-packages/aiohttp/connector.py", line 1322, in _wrap_create_connection
+    sock = await aiohappyeyeballs.start_connection(
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/lambda/nfs/ese6800/predbatch/.venv/lib/python3.12/site-packages/aiohappyeyeballs/impl.py", line 124, in start_connection
+    raise first_exception
+  File "/lambda/nfs/ese6800/predbatch/.venv/lib/python3.12/site-packages/aiohappyeyeballs/impl.py", line 75, in start_connection
+    sock = await _connect_sock(
+           ^^^^^^^^^^^^^^^^^^^^
+  File "/lambda/nfs/ese6800/predbatch/.venv/lib/python3.12/site-packages/aiohappyeyeballs/impl.py", line 210, in _connect_sock
+    await loop.sock_connect(sock, address)
+  File "/lambda/nfs/ese6800/uv-python/cpython-3.12.16-linux-x86_64-gnu/lib/python3.12/asyncio/selector_events.py", line 651, in sock_connect
+    return await fut
+           ^^^^^^^^^
+  File "/lambda/nfs/ese6800/uv-python/cpython-3.12.16-linux-x86_64-gnu/lib/python3.12/asyncio/selector_events.py", line 691, in _sock_connect_cb
+    raise OSError(err, f'Connect call failed {address}')
+ConnectionRefusedError: [Errno 111] Connect call failed ('127.0.0.1', 8000)
+
+The above exception was the direct cause of the following exception:
+
+Traceback (most recent call last):
+  File "/lambda/nfs/ese6800/predbatch/third_party/vllm/vllm/benchmarks/lib/endpoint_request_func.py", line 257, in async_request_openai_completions
+    async with session.post(url=api_url, json=payload, headers=headers) as response:
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/lambda/nfs/ese6800/predbatch/.venv/lib/python3.12/site-packages/aiohttp/client.py", line 1756, in __aenter__
+    self._resp: _RetType_co = await self._coro
+                              ^^^^^^^^^^^^^^^^
+  File "/lambda/nfs/ese6800/predbatch/.venv/lib/python3.12/site-packages/aiohttp/client.py", line 900, in _request
+    resp = await handler(req)
+           ^^^^^^^^^^^^^^^^^^
+  File "/lambda/nfs/ese6800/predbatch/.venv/lib/python3.12/site-packages/aiohttp/client.py", line 854, in _connect_and_send_request
+    conn = await self._connector.connect(
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/lambda/nfs/ese6800/predbatch/.venv/lib/python3.12/site-packages/aiohttp/connector.py", line 665, in connect
+    proto = await self._create_connection(req, traces, timeout)
+            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/lambda/nfs/ese6800/predbatch/.venv/lib/python3.12/site-packages/aiohttp/connector.py", line 1263, in _create_connection
+    _, proto = await self._create_direct_connection(req, traces, timeout)
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/lambda/nfs/ese6800/predbatch/.venv/lib/python3.12/site-packages/aiohttp/connector.py", line 1641, in _create_direct_connection
+    raise last_exc
+  File "/lambda/nfs/ese6800/predbatch/.venv/lib/python3.12/site-packages/aiohttp/connector.py", line 1610, in _create_direct_connection
+    transp, proto = await self._wrap_create_connection(
+                    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/lambda/nfs/ese6800/predbatch/.venv/lib/python3.12/site-packages/aiohttp/connector.py", line 1345, in _wrap_create_connection
+    raise client_error(req.connection_key, exc) from exc
+aiohttp.client_exceptions.ClientConnectorError: Cannot connect to host 127.0.0.1:8000 ssl:default [Connect call failed ('127.0.0.1', 8000)]
+
+Error 9: Traceback (most recent call last):
+  File "/lambda/nfs/ese6800/predbatch/.venv/lib/python3.12/site-packages/aiohttp/connector.py", line 1322, in _wrap_create_connection
+    sock = await aiohappyeyeballs.start_connection(
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/lambda/nfs/ese6800/predbatch/.venv/lib/python3.12/site-packages/aiohappyeyeballs/impl.py", line 124, in start_connection
+    raise first_exception
+  File "/lambda/nfs/ese6800/predbatch/.venv/lib/python3.12/site-packages/aiohappyeyeballs/impl.py", line 75, in start_connection
+    sock = await _connect_sock(
+           ^^^^^^^^^^^^^^^^^^^^
+  File "/lambda/nfs/ese6800/predbatch/.venv/lib/python3.12/site-packages/aiohappyeyeballs/impl.py", line 210, in _connect_sock
+    await loop.sock_connect(sock, address)
+  File "/lambda/nfs/ese6800/uv-python/cpython-3.12.16-linux-x86_64-gnu/lib/python3.12/asyncio/selector_events.py", line 651, in sock_connect
+    return await fut
+           ^^^^^^^^^
+  File "/lambda/nfs/ese6800/uv-python/cpython-3.12.16-linux-x86_64-gnu/lib/python3.12/asyncio/selector_events.py", line 691, in _sock_connect_cb
+    raise OSError(err, f'Connect call failed {address}')
+ConnectionRefusedError: [Errno 111] Connect call failed ('127.0.0.1', 8000)
+
+The above exception was the direct cause of the following exception:
+
+Traceback (most recent call last):
+  File "/lambda/nfs/ese6800/predbatch/third_party/vllm/vllm/benchmarks/lib/endpoint_request_func.py", line 257, in async_request_openai_completions
+    async with session.post(url=api_url, json=payload, headers=headers) as response:
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/lambda/nfs/ese6800/predbatch/.venv/lib/python3.12/site-packages/aiohttp/client.py", line 1756, in __aenter__
+    self._resp: _RetType_co = await self._coro
+                              ^^^^^^^^^^^^^^^^
+  File "/lambda/nfs/ese6800/predbatch/.venv/lib/python3.12/site-packages/aiohttp/client.py", line 900, in _request
+    resp = await handler(req)
+           ^^^^^^^^^^^^^^^^^^
+  File "/lambda/nfs/ese6800/predbatch/.venv/lib/python3.12/site-packages/aiohttp/client.py", line 854, in _connect_and_send_request
+    conn = await self._connector.connect(
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/lambda/nfs/ese6800/predbatch/.venv/lib/python3.12/site-packages/aiohttp/connector.py", line 665, in connect
+    proto = await self._create_connection(req, traces, timeout)
+            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/lambda/nfs/ese6800/predbatch/.venv/lib/python3.12/site-packages/aiohttp/connector.py", line 1263, in _create_connection
+    _, proto = await self._create_direct_connection(req, traces, timeout)
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/lambda/nfs/ese6800/predbatch/.venv/lib/python3.12/site-packages/aiohttp/connector.py", line 1641, in _create_direct_connection
+    raise last_exc
+  File "/lambda/nfs/ese6800/predbatch/.venv/lib/python3.12/site-packages/aiohttp/connector.py", line 1610, in _create_direct_connection
+    transp, proto = await self._wrap_create_connection(
+                    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/lambda/nfs/ese6800/predbatch/.venv/lib/python3.12/site-packages/aiohttp/connector.py", line 1345, in _wrap_create_connection
+    raise client_error(req.connection_key, exc) from exc
+aiohttp.client_exceptions.ClientConnectorError: Cannot connect to host 127.0.0.1:8000 ssl:default [Connect call failed ('127.0.0.1', 8000)]
+
+============ Serving Benchmark Result ============
+Successful requests:                     0         
+Failed requests:                         540       
+Request rate configured (RPS):           3.50      
+Benchmark duration (s):                  154.29    
+Total input tokens:                      0         
+Total generated tokens:                  0         
+Request throughput (req/s):              0.00      
+Output token throughput (tok/s):         0.00      
+Peak output token throughput (tok/s):    0.00      
+Peak concurrent requests:                0.00      
+Total token throughput (tok/s):          0.00      
+---------------Time to First Token----------------
+Mean TTFT (ms):                          0.00      
+Median TTFT (ms):                        0.00      
+P50 TTFT (ms):                           0.00      
+P95 TTFT (ms):                           0.00      
+P99 TTFT (ms):                           0.00      
+-----Time per Output Token (excl. 1st token)------
+Mean TPOT (ms):                          0.00      
+Median TPOT (ms):                        0.00      
+P50 TPOT (ms):                           0.00      
+P95 TPOT (ms):                           0.00      
+P99 TPOT (ms):                           0.00      
+---------------Inter-token Latency----------------
+Mean ITL (ms):                           0.00      
+Median ITL (ms):                         0.00      
+P50 ITL (ms):                            0.00      
+P95 ITL (ms):                            0.00      
+P99 ITL (ms):                            0.00      
+----------------End-to-end Latency----------------
+Mean E2EL (ms):                          0.00      
+Median E2EL (ms):                        0.00      
+P50 E2EL (ms):                           0.00      
+P95 E2EL (ms):                           0.00      
+P99 E2EL (ms):                           0.00      
+==================================================
