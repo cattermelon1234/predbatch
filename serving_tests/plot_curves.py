@@ -10,10 +10,12 @@ variant and scheduler/tag), and draws the standard serving charts:
                              (vLLM / FastServe style)
   e2e_vs_rate.png            E2E p50/p95/p99 in seconds against offered rate
   ttft_vs_rate.png           TTFT p50/p95/p99 in seconds against offered rate
+  tpot_vs_rate.png           TPOT p50/p95/p99 in ms against offered rate
   throughput_vs_rate.png     achieved vs offered requests/s, and output
                              tokens/s: where a system stops keeping up
   latency_vs_throughput.png  median normalized latency against achieved
-                             throughput (Orca style)
+                             throughput (Orca style), each line ending at
+                             its highest achieved throughput
   slo_attainment.png         share of requests meeting both SLOs against
                              rate; goodput = highest rate meeting the target
                              (DistServe style)
@@ -358,15 +360,20 @@ def plot_all(runs: list[dict], out: Path, args: argparse.Namespace) -> list[Path
                         styles[s])  # fmt: skip
     written += finish(plt, fig, axes, out, "latency_vs_rate", axes.flat[0])
 
-    # 1b. End-to-end latency and TTFT alone, p50/p95/p99 in seconds.
-    for metric, title, name in (("e2el", "End-to-end latency", "e2e"), ("ttft", "TTFT", "ttft")):
+    # 1b. E2E, TTFT and TPOT alone, p50/p95/p99 each.
+    single_metrics = (
+        ("e2el", "End-to-end latency", "e2e", "s", 1000, True),
+        ("ttft", "TTFT", "ttft", "s", 1000, True),
+        ("tpot", "TPOT", "tpot", "ms per output token", 1, False),
+    )
+    for metric, title, name, unit, divisor, log in single_metrics:
         fig, axes = figure(plt, 1, 3)
         for ax, q in zip(axes.flat, (50, 95, 99), strict=True):
-            style_axis(ax, f"{title}, p{q}", "s", rate_label, True)
+            style_axis(ax, f"{title}, p{q}", unit, rate_label, log)
             for s, rs in groups.items():
                 values = [r["summary"]["all"].get(f"{metric}_p{q}_ms") for r in rs]
-                seconds = [v / 1000 if v is not None else None for v in values]
-                draw_series(ax, [r["rate"] for r in rs], seconds, styles[s])
+                scaled = [v / divisor if v is not None else None for v in values]
+                draw_series(ax, [r["rate"] for r in rs], scaled, styles[s])
         written += finish(plt, fig, axes, out, f"{name}_vs_rate", axes.flat[0])
 
     # 2. Throughput: does the system keep up with the offered load?
@@ -394,6 +401,10 @@ def plot_all(runs: list[dict], out: Path, args: argparse.Namespace) -> list[Path
         ax, "", "Normalized latency, p50 (ms per output token)", "Achieved requests/s", False
     )
     for s, rs in groups.items():
+        # Stop at the highest achieved throughput: past saturation, higher
+        # offered rates only add noise to it and would draw the line backwards.
+        achieved = [r["summary"]["request_throughput"] for r in rs]
+        rs = rs[: achieved.index(max(achieved)) + 1]
         draw_series(ax, [r["summary"]["request_throughput"] for r in rs],
                     [r["summary"]["all"].get("norm_p50_ms") for r in rs], styles[s])  # fmt: skip
     # A fixed window shows the slope as latency rises; overloaded points run off the top.
@@ -450,8 +461,11 @@ CSV_FIELDS = [
     "e2el_p95_ms",
     "e2el_p99_ms",
     "ttft_p50_ms",
+    "ttft_p95_ms",
     "ttft_p99_ms",
     "tpot_p50_ms",
+    "tpot_p95_ms",
+    "tpot_p99_ms",
     "itl_p99_ms",
     "slo_attainment",
     "preemptions",
