@@ -26,6 +26,7 @@ import os
 import random
 import re
 import shutil
+import socket
 import statistics
 import subprocess
 import sys
@@ -483,15 +484,22 @@ def require_fork(args: argparse.Namespace) -> None:
         raise SystemExit(f"--sched {args.sched} needs the fork (third_party/vllm) in the venv")
 
 
+def port_in_use(port: int) -> bool:
+    with socket.socket() as sock:
+        return sock.connect_ex(("127.0.0.1", port)) == 0
+
+
 def wait_healthy(server: subprocess.Popen, port: int, log: Path) -> None:
+    """Wait for this server. Check that it is alive first: if it failed to
+    start (e.g. port taken), another server could answer /health instead."""
     while True:
+        if server.poll() is not None:
+            raise SystemExit(f"server died; see {log}")
         try:
             with urllib.request.urlopen(f"http://127.0.0.1:{port}/health", timeout=5):
                 return
         except OSError:
             pass
-        if server.poll() is not None:
-            raise SystemExit(f"server died; see {log}")
         time.sleep(5)
 
 
@@ -556,6 +564,13 @@ def running_server(
         env["PYTHONPATH"] = os.pathsep.join(filter(None, [hook, env.get("PYTHONPATH")]))
 
     print(f"=== {name} ===", flush=True)
+    if port_in_use(args.port):
+        raise SystemExit(
+            f"port {args.port} is already in use, probably by another vLLM server "
+            "(an earlier run still going, or one left behind). Its results would mix "
+            "with this run's. Stop it (`pkill -f 'vllm serve'`, check nvidia-smi) "
+            "or pass --port."
+        )
     server_log = out / f"{name}.server.log"
     with server_log.open("w") as log:
         server = subprocess.Popen(
