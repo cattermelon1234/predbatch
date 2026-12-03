@@ -8,9 +8,9 @@
       "cap_hit_count": null,
       "cap_hit_fraction": null,
       "min_output_tokens": 2.0,
-      "mean_output_tokens": 251.60185185185185,
-      "p50_output_tokens": 174.5,
-      "p95_output_tokens": 756.0999999999999,
+      "mean_output_tokens": 250.1537037037037,
+      "p50_output_tokens": 174.0,
+      "p95_output_tokens": 759.3499999999988,
       "max_output_tokens": 2048.0
     }
   ],
