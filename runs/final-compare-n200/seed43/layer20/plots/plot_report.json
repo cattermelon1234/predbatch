@@ -1,0 +1,39 @@
+{
+  "summary_csv": "/home/ubuntu/ese6800/predbatch/runs/final-compare-n200/seed43/layer20/plots/summary.csv",
+  "length_statistics": [
+    {
+      "label": "fcfs-reference",
+      "output_cap": 2048,
+      "successful_outputs_measured": 200,
+      "cap_hit_count": 4,
+      "cap_hit_fraction": 0.02,
+      "min_output_tokens": 8.0,
+      "mean_output_tokens": 265.935,
+      "p50_output_tokens": 178.0,
+      "p95_output_tokens": 797.7999999999997,
+      "max_output_tokens": 2048.0
+    },
+    {
+      "label": "lease-mlp-cutoff-async",
+      "output_cap": 2048,
+      "successful_outputs_measured": 200,
+      "cap_hit_count": 3,
+      "cap_hit_fraction": 0.015,
+      "min_output_tokens": 8.0,
+      "mean_output_tokens": 258.925,
+      "p50_output_tokens": 175.5,
+      "p95_output_tokens": 788.4499999999998,
+      "max_output_tokens": 2048.0
+    }
+  ],
+  "plots": [],
+  "notes": {
+    "/home/ubuntu/ese6800/predbatch/runs/final-compare-n200/seed43/fcfs-sync.json": [
+      "Cap-hit fraction counts successful measured outputs at or above the configured cap. It is a proxy for possible truncation; saved benchmark arrays do not distinguish EOS from a length stop at the boundary."
+    ],
+    "/home/ubuntu/ese6800/predbatch/runs/final-compare-n200/seed43/layer20/lease-mlp-cutoff-async.json": [
+      "Cap-hit fraction counts successful measured outputs at or above the configured cap. It is a proxy for possible truncation; saved benchmark arrays do not distinguish EOS from a length stop at the boundary."
+    ]
+  },
+  "server_log_scope": null
+}

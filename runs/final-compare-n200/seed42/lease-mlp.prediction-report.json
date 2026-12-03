@@ -1,0 +1,41 @@
+{
+  "requests": 200,
+  "scored": 200,
+  "unpredicted": 0,
+  "preemptions": 219,
+  "preempted_requests": 78,
+  "finish_reasons": {
+    "stop": 198,
+    "length": 2
+  },
+  "scheduler_prediction": {
+    "mae": 99.5,
+    "median_absolute_error": 52.5,
+    "rmse": 197.70202325722414,
+    "r2": 0.5254318657514117,
+    "bias": -25.35,
+    "spearman": 0.8446446398682981,
+    "exact": 0.005,
+    "within_2x": 0.78,
+    "mean_predicted": 245.3,
+    "mean_actual": 270.65
+  },
+  "raw_prediction": {
+    "mae": 99.81048645019531,
+    "median_absolute_error": 52.135528564453125,
+    "rmse": 197.7972147423367,
+    "r2": 0.5249747564072295,
+    "bias": -26.210552597045897,
+    "spearman": 0.8449157793345003,
+    "exact": 0.0,
+    "within_2x": 0.78,
+    "mean_predicted": 244.4394474029541,
+    "mean_actual": 270.65
+  },
+  "benchmark_check": {
+    "completed": 200,
+    "matches_completed": true,
+    "benchmark_output_tokens": 54130,
+    "logged_output_tokens": 54130
+  }
+}

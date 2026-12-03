@@ -1,0 +1,35 @@
+{
+  "summary_csv": "runs/natural-lengths/plots/natural-lengths-r1-async/summary.csv",
+  "length_statistics": [
+    {
+      "label": "natural-lengths-r1-async",
+      "output_cap": null,
+      "successful_outputs_measured": 180,
+      "cap_hit_count": null,
+      "cap_hit_fraction": null,
+      "min_output_tokens": 2.0,
+      "mean_output_tokens": 246.05,
+      "p50_output_tokens": 187.0,
+      "p95_output_tokens": 725.3499999999999,
+      "max_output_tokens": 1513.0
+    }
+  ],
+  "plots": [
+    "runs/natural-lengths/plots/natural-lengths-r1-async/latency_percentiles.png",
+    "runs/natural-lengths/plots/natural-lengths-r1-async/latency_percentiles.svg",
+    "runs/natural-lengths/plots/natural-lengths-r1-async/latency_cdfs.png",
+    "runs/natural-lengths/plots/natural-lengths-r1-async/latency_cdfs.svg",
+    "runs/natural-lengths/plots/natural-lengths-r1-async/request_details.png",
+    "runs/natural-lengths/plots/natural-lengths-r1-async/request_details.svg",
+    "runs/natural-lengths/plots/natural-lengths-r1-async/request_timeline.png",
+    "runs/natural-lengths/plots/natural-lengths-r1-async/request_timeline.svg",
+    "runs/natural-lengths/plots/natural-lengths-r1-async/run_comparison.png",
+    "runs/natural-lengths/plots/natural-lengths-r1-async/run_comparison.svg"
+  ],
+  "notes": {
+    "runs/natural-lengths/natural-lengths-r1-async.json": [
+      "Output cap is unknown; cap-hit statistics are unavailable. Save --metadata output_cap=2048 in the benchmark, or supply --output-cap for an older run. The maximum observed length is not used to infer the cap."
+    ]
+  },
+  "server_log_scope": null
+}
