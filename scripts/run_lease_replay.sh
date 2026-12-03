@@ -116,7 +116,8 @@ PY
 mkdir -p "$OUT"
 sha256sum "$DATASET" > "$OUT/dataset.sha256"
 (cd "$VLLM_FORK" && git rev-parse HEAD && git status --short) > "$OUT/vllm-fork.txt"
-{ uv pip freeze 2>/dev/null || python -m pip freeze; } > "$OUT/environment.txt"
+{ uv pip freeze 2>/dev/null || python -m pip freeze 2>/dev/null ||
+  echo "package list unavailable (no uv or pip on PATH)"; } > "$OUT/environment.txt"
 nvidia-smi > "$OUT/nvidia-smi.txt"
 
 for name in "${CONFIGS[@]}"; do
