@@ -1,0 +1,17 @@
+Traceback (most recent call last):
+  File "/lambda/nfs/ese6800/predbatch/serving_tests/summarize_step_timing.py", line 147, in <module>
+    raise SystemExit(main())
+                     ^^^^^^
+  File "/lambda/nfs/ese6800/predbatch/serving_tests/summarize_step_timing.py", line 132, in main
+    bursts = split_bursts(load(path))
+                          ^^^^^^^^^^
+  File "/lambda/nfs/ese6800/predbatch/serving_tests/summarize_step_timing.py", line 32, in load
+    return [json.loads(line) for line in path.read_text().splitlines() if line.strip()]
+                                         ^^^^^^^^^^^^^^^^
+  File "/lambda/nfs/ese6800/uv-python/cpython-3.12.16-linux-x86_64-gnu/lib/python3.12/pathlib.py", line 1027, in read_text
+    with self.open(mode='r', encoding=encoding, errors=errors) as f:
+         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/lambda/nfs/ese6800/uv-python/cpython-3.12.16-linux-x86_64-gnu/lib/python3.12/pathlib.py", line 1013, in open
+    return io.open(self, mode, buffering, encoding, errors, newline)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+FileNotFoundError: [Errno 2] No such file or directory: 'runs/closed-batch/closed-n16-cap512-sync-lease-mlp.steps.jsonl'
