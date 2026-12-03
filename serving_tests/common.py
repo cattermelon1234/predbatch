@@ -51,14 +51,16 @@ DEFAULT_LEASE_ITERS = 8
 def add_server_args(parser: argparse.ArgumentParser, oracle: bool = True) -> None:
     """Scheduler and server options. `oracle` is False for evaluations whose
     output lengths are not known in advance (natural EOS)."""
-    choices = ["fcfs", "lease-mlp"] + (["lease-oracle"] if oracle else [])
+    choices = ["fcfs", "lease-mlp", "lease-random"] + (["lease-oracle"] if oracle else [])
     parser.add_argument(
         "--sched",
         choices=choices,
         default="fcfs",
         help="fcfs: vLLM's default scheduler. lease-mlp / lease-oracle: the fork's "
-        "lease scheduler with the trained MLP or with oracle lengths. With --sync the "
-        "LengthAwareScheduler; without it the AsyncLengthAwareScheduler",
+        "lease scheduler with the trained MLP or with oracle lengths. lease-random: "
+        "the control, the MLP runs but each request is ranked by a random earlier "
+        "prediction instead of its own. With --sync the LengthAwareScheduler; "
+        "without it the AsyncLengthAwareScheduler",
     )
     parser.add_argument(
         "--sync", action="store_true", help="--no-async-scheduling (default: async)"
@@ -73,7 +75,7 @@ def add_server_args(parser: argparse.ArgumentParser, oracle: bool = True) -> Non
         "--predictor",
         type=Path,
         default=Path("models/vicuna-length-predictor/mlp128.safetensors"),
-        help="MLP checkpoint for lease-mlp",
+        help="MLP checkpoint for lease-mlp and lease-random",
     )
     if oracle:
         parser.add_argument(
@@ -129,8 +131,8 @@ def mode_label(args: argparse.Namespace) -> str:
     """Scheduling mode and policy for run names, e.g. 'sync',
     'sync-lease-mlp', 'sync-lease-oracle80', 'sync-lease-oracle100-k32'."""
     label = "sync" if args.sync else "async"
-    if args.sched == "lease-mlp":
-        label += "-lease-mlp"
+    if args.sched in ("lease-mlp", "lease-random"):
+        label += f"-{args.sched}"
     elif args.sched == "lease-oracle":
         label += f"-lease-oracle{round(args.oracle_accuracy * 100)}"
     if args.sched != "fcfs" and args.lease_iters != DEFAULT_LEASE_ITERS:
@@ -302,8 +304,10 @@ def server_command(
     if args.sched == "fcfs":
         return cmd
     config: dict = {"lease_iterations": args.lease_iters}
-    if args.sched == "lease-mlp":
+    if args.sched in ("lease-mlp", "lease-random"):
         config["predictor_checkpoint"] = str(args.predictor.resolve())
+        if args.sched == "lease-random":
+            config |= {"shuffle_predictions": True, "shuffle_seed": getattr(args, "seed", 0)}
     else:
         if oracle_file is None:
             raise ValueError("lease-oracle needs an oracle lookup file")
@@ -468,7 +472,7 @@ def require_fork(args: argparse.Namespace) -> None:
     predictor checkpoint)."""
     if args.sched == "fcfs":
         return
-    if args.sched == "lease-mlp" and not args.predictor.is_file():
+    if args.sched in ("lease-mlp", "lease-random") and not args.predictor.is_file():
         raise SystemExit(f"Missing predictor checkpoint: {args.predictor}")
     check = subprocess.run(
         [vllm_python(), "-c", f"import {LEASE_SCHEDULER.rsplit('.', 1)[0]}"],

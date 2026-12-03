@@ -4,6 +4,7 @@
 
 import json
 import math
+import random
 import time
 
 from vllm.length_aware.oracle import (
@@ -50,6 +51,11 @@ class LengthAwareScheduler(Scheduler):
             else None
         )
         self.raw_predictions: dict[str, float] = {}
+        # Shuffle control: earlier MLP predictions, drawn from in place of each
+        # request's own, so the policy keeps the MLP's length distribution but
+        # loses its per-request information.
+        self.prediction_pool: list[float] = []
+        self.shuffle_rng = random.Random(config.shuffle_seed)
         self.prediction_log = (
             open(config.prediction_log_file, "a", buffering=1)  # noqa: SIM115
             if config.prediction_log_file is not None
@@ -82,6 +88,14 @@ class LengthAwareScheduler(Scheduler):
         return predict_oracle_length(
             length, key, config.oracle_accuracy, config.oracle_seed
         )
+
+    def _shuffled(self, value: float) -> float:
+        """A uniformly drawn earlier prediction; the first request keeps its own."""
+        pool = self.prediction_pool
+        drawn = self.shuffle_rng.choice(pool) if pool else value
+        if math.isfinite(value):
+            self.prediction_pool.append(value)
+        return drawn
 
     @staticmethod
     def _emitted(request: Request) -> int:
@@ -222,6 +236,8 @@ class LengthAwareScheduler(Scheduler):
             request = self.requests.get(req_id)
             if request is not None and request.predicted_total_output_tokens is None:
                 self.raw_predictions[req_id] = value
+                if self.length_prediction_config.shuffle_predictions:
+                    value = self._shuffled(value)
                 request.predicted_total_output_tokens = (
                     min(request.max_tokens, max(1, math.ceil(value)))
                     if math.isfinite(value)

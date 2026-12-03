@@ -72,6 +72,7 @@ baseline, there is one command:
 bash serving_tests/run_natural_lease_mlp.sh          # sync lease vs sync FCFS baseline
 bash serving_tests/run_natural_lease_mlp.sh async    # async FCFS baseline + async lease
 bash serving_tests/run_natural_lease_mlp.sh async runs/natural-lengths-pcie   # another GPU, own folder
+bash serving_tests/run_natural_lease_mlp.sh random   # async lease-random control
 ```
 
 On a machine without the dataset, `natural_lengths.py` and `slo_capacity.py`
@@ -85,6 +86,16 @@ and the fp16 model is downloaded on first use (public repo, about 26 GB).
 | `--sched fcfs` (default) | vLLM's default FCFS scheduler |
 | `--sched lease-mlp` | Our lease scheduler, predictions from the trained MLP |
 | `--sched lease-oracle` | Our lease scheduler, predictions from a lookup of the true lengths |
+| `--sched lease-random` | Control: lease-mlp, but each request is ranked by a random earlier MLP prediction instead of its own |
+
+lease-random separates the predictor's contribution from the policy's. The MLP
+still runs on every request, so overhead and prediction timing match
+lease-mlp. Then the scheduler uses a prediction drawn uniformly from the ones
+the server has already made (the 20 warmup requests fill the pool first). The
+values have the MLP's length distribution but say nothing about the request.
+The gap between lease-mlp and lease-random is what a good predictor adds. The
+gap between lease-random and FCFS is what the policy itself does (leases and
+preemption) without per-request information.
 
 `--sync` selects synchronous scheduling for any of them: the lease scheduler
 is then `LengthAwareScheduler`. Without `--sync`, FCFS uses vLLM's default async

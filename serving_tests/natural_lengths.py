@@ -12,6 +12,8 @@ scheduler, and see where each one's latency takes off.
 
   --sched fcfs                 vLLM's default
   --sched lease-mlp            our scheduler with the trained MLP (the realistic case)
+  --sched lease-random         control: the MLP runs, but each request gets a random
+                               earlier prediction (isolates the predictor's value)
   --sched lease-oracle --oracle-from REF.json
                                our scheduler with the true lengths, taken from the
                                highest-rate fcfs run of this eval (REF.json, run with
