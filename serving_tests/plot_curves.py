@@ -5,9 +5,11 @@ Reads every <name>.summary.json (and its <name>.json bench result) in the
 given evaluation folders, groups runs into series (one per evaluation
 variant and scheduler/tag), and draws the standard serving charts:
 
-  latency_vs_rate.png        normalized latency, E2E p99, TTFT p50/p99,
+  latency_vs_rate.png        normalized latency, E2E p50/p95/p99, TTFT p50/p99,
                              TPOT p50, ITL p99, each against offered rate
                              (vLLM / FastServe style)
+  e2e_vs_rate.png            E2E p50/p95/p99 in seconds against offered rate
+  ttft_vs_rate.png           TTFT p50/p95/p99 in seconds against offered rate
   throughput_vs_rate.png     achieved vs offered requests/s, and output
                              tokens/s: where a system stops keeping up
   latency_vs_throughput.png  median normalized latency against achieved
@@ -17,6 +19,8 @@ variant and scheduler/tag), and draws the standard serving charts:
                              (DistServe style)
   classes_vs_rate.png        TTFT p99 and E2E p50 per request class (short /
                              long ...), when the evaluation has classes
+  cdf_r<rate>.png            per-request CDFs of TTFT and E2E latency at one
+                             rate, with an inset on the slowest 10%
 
 It also writes curves.csv (every plotted number, the table view of the
 charts) and prints goodput per series.
@@ -39,23 +43,47 @@ from pathlib import Path
 sys.path.append(str(Path(__file__).resolve().parent.parent))
 from serving_tests import common  # noqa: E402
 
-# Reference categorical palette (light mode), slots in fixed order. This
-# order passes the adjacent-pair colorblind checks for line charts. Slots
-# 2-4 sit below 3:1 contrast on white, so every chart direct-labels its lines
-# and curves.csv carries the numbers.
-SERIES_COLORS = ["#257de0", "#f47230", "#00b894", "#f2a600", "#ee7fac", "#008a17"]
+# Paper style, after the team's CDF figure: the FCFS baseline is gray (sync)
+# and blue (async), ours is red. Sync runs are dashed and async solid, so the
+# mode never rests on color alone. Other policies take their own colors.
 SURFACE = "#ffffff"
-TEXT = "#191919"
-TEXT_2 = "#666666"
+TEXT = "#222222"
+TEXT_2 = "#555555"
+AXIS = "#444444"
 GRID = "#e6e6e6"
 REFERENCE = "#9c9c9c"  # neutral gray for reference lines (y = x, SLO target)
+POLICY_COLORS = {
+    ("fcfs", "sync"): "#9a9a9a",
+    ("fcfs", "async"): "#2c7bb6",
+    ("lease-mlp", None): "#d7301f",
+    ("lease-random", None): "#7b3294",
+    ("oracle", None): "#1a9850",
+}
+FALLBACK_COLORS = ["#e66101", "#8c510a", "#01665e", "#c51b7d", "#4d4d4d"]
+POLICY_LABELS = {
+    "fcfs": "vLLM FCFS",
+    "lease-mlp": "Ours: lease + MLP",
+    "lease-random": "Lease + random predictions",
+    "oracle": "Lease + oracle",
+}
+VARIANT_MARKERS = ["o", "s", "^", "D", "v"]
 
-# Stable slot preference, so a scheduler keeps its color across charts and
-# folders however many series are present: baselines first, then ours.
-PREFERENCE = ["fcfs", "stock", "uniform", "lease-mlp", "varied", "oracle100", "oracle80"]
+# Baselines first, then ours, in a stable order across charts and folders.
+PREFERENCE = [
+    "fcfs",
+    "stock",
+    "uniform",
+    "lease-mlp",
+    "varied",
+    "lease-random",
+    "oracle100",
+    "oracle80",
+]
 
 LATENCY_PANELS = [
     ("norm_mean_ms", "Normalized latency, mean", "ms per output token", False),
+    ("e2el_p50_ms", "End-to-end latency, p50", "ms", True),
+    ("e2el_p95_ms", "End-to-end latency, p95", "ms", True),
     ("e2el_p99_ms", "End-to-end latency, p99", "ms", True),
     ("ttft_p50_ms", "TTFT, p50", "ms", True),
     ("ttft_p99_ms", "TTFT, p99", "ms", True),
@@ -77,10 +105,14 @@ def load_runs(folders: list[Path], ttft_slo: float, tpot_slo: float) -> list[dic
             config = match.group(1) if match else record["scheduler"]
             bench = folder / f"{name}.json"
             attainment = None
+            requests = None
             if bench.is_file():
-                attainment = common.slo_attainment(
-                    json.loads(bench.read_text()), ttft_slo, tpot_slo
-                )
+                result = json.loads(bench.read_text())
+                attainment = common.slo_attainment(result, ttft_slo, tpot_slo)
+                # Recompute from the per-request data, so runs summarized
+                # before a statistic existed (e.g. p95) still have it.
+                requests, _ = common.request_records(result)
+                record["summary"]["all"].update(common.latency_stats(requests))
             runs.append(
                 {
                     "name": name,
@@ -90,6 +122,7 @@ def load_runs(folders: list[Path], ttft_slo: float, tpot_slo: float) -> list[dic
                     "preemptions": record.get("preemptions"),
                     "summary": record["summary"],
                     "attainment": attainment,
+                    "requests": requests,
                 }
             )
     if not runs:
@@ -130,83 +163,117 @@ def series_order(names: set[str]) -> list[str]:
     return sorted(names, key=key)
 
 
+CONFIG = re.compile(r"^(sync|async)(?:-lease-(mlp|random|oracle\d+))?(?:-k(\d+))?(?:-.*)?$")
+
+
+def series_styles(names: list[str]) -> dict[str, dict]:
+    """Label, color, line style and marker per series. Color follows the
+    policy (and, for the FCFS baseline, the mode), dashes mark sync, and
+    markers tell evaluation variants apart (e.g. uniform vs varied prompts)."""
+    variants = sorted({n.split(" · ")[0] for n in names if " · " in n})
+    styles, used, spare = {}, set(), iter(FALLBACK_COLORS)
+    for name in names:
+        variant, _, config = name.rpartition(" · ")
+        match = CONFIG.match(config)
+        if match:
+            mode, lease, k = match.groups()
+            policy = (
+                "fcfs"
+                if lease is None
+                else "oracle"
+                if lease.startswith("oracle")
+                else f"lease-{lease}"
+            )
+            color = POLICY_COLORS.get((policy, mode)) or POLICY_COLORS.get((policy, None))
+            label = POLICY_LABELS[policy]
+            if policy == "oracle":
+                label += f" {lease.removeprefix('oracle')}%"
+            label += f" ({mode}{f', K={k}' if k else ''})"
+            dashed = mode == "sync"
+        else:
+            color, label, dashed = None, config, False
+        if variant:
+            label = f"{variant}: {label}"
+        marker = VARIANT_MARKERS[variants.index(variant) % len(VARIANT_MARKERS)] if variant else "o"
+        if color is None or (color, dashed, marker) in used:
+            color = next(spare, "#4d4d4d")
+        used.add((color, dashed, marker))
+        styles[name] = {
+            "label": label,
+            "color": color,
+            "ls": "--" if dashed else "-",
+            "marker": marker,
+        }
+    labels = [st["label"] for st in styles.values()]
+    for name, st in styles.items():
+        if labels.count(st["label"]) > 1:  # e.g. two tags of the same config
+            st["label"] = name
+    return styles
+
+
+def apply_theme(plt) -> None:
+    plt.rcParams.update(
+        {
+            "font.family": "serif",
+            "font.serif": ["DejaVu Serif"],
+            "mathtext.fontset": "dejavuserif",
+            "axes.unicode_minus": False,
+        }
+    )
+
+
 def style_axis(ax, title: str, ylabel: str, xlabel: str, log: bool) -> None:
-    ax.set_facecolor(SURFACE)
-    ax.set_title(title, color=TEXT, fontsize=11, loc="left", pad=8)
-    ax.set_ylabel(ylabel + (" (log scale)" if log else ""), color=TEXT_2, fontsize=9)
-    ax.set_xlabel(xlabel, color=TEXT_2, fontsize=9)
     from matplotlib.ticker import FuncFormatter, LogLocator, NullFormatter
 
-    plain = FuncFormatter(lambda v, _: f"{v:,.0f}" if v >= 10 else f"{v:,.2g}")
+    ax.set_facecolor(SURFACE)
+    if title:
+        ax.set_title(title, color=TEXT, fontsize=10, pad=6)
+    ax.set_ylabel(ylabel + (" (log scale)" if log else ""), color=TEXT, fontsize=9)
+    ax.set_xlabel(xlabel, color=TEXT, fontsize=9)
     if log:
         ax.set_yscale("log")
         ax.yaxis.set_major_locator(LogLocator(base=10, subs=(1.0, 2.0, 5.0)))
         ax.yaxis.set_minor_formatter(NullFormatter())
-        ax.yaxis.set_major_formatter(plain)
-    ax.grid(True, which="major", color=GRID, linewidth=0.8, linestyle="-")
+        ax.yaxis.set_major_formatter(
+            FuncFormatter(lambda v, _: f"{v:,.0f}" if v >= 10 else f"{v:,.2g}")
+        )
+    ax.grid(True, which="major", color=GRID, linewidth=0.7)
     ax.set_axisbelow(True)
-    for side in ("top", "right"):
-        ax.spines[side].set_visible(False)
-    for side in ("left", "bottom"):
-        ax.spines[side].set_color(GRID)
-    ax.tick_params(which="both", colors=TEXT_2, labelsize=8, length=0)
+    for spine in ax.spines.values():
+        spine.set_color(AXIS)
+        spine.set_linewidth(0.8)
+    ax.tick_params(which="both", colors=AXIS, labelcolor=TEXT, labelsize=8, length=3, width=0.7)
 
 
-def draw_series(ax, xs, ys, color, label, direct_label: bool) -> None:
+def draw_series(ax, xs, ys, style: dict) -> None:
     pairs = [(x, y) for x, y in zip(xs, ys, strict=True) if y is not None and y == y]
     if not pairs:
         return
     xs, ys = zip(*pairs, strict=True)
-    ax.plot(xs, ys, color=color, linewidth=2, solid_joinstyle="round", solid_capstyle="round",
-            label=label, zorder=3)  # fmt: skip
-    ax.scatter(xs, ys, s=36, color=color, edgecolors=SURFACE, linewidths=1.5, zorder=4)
-    if direct_label:
-        # Placed later by place_labels, so labels at nearby line ends don't collide.
-        ax.__dict__.setdefault("_end_labels", []).append((xs[-1], ys[-1], label))
+    ax.plot(xs, ys, color=style["color"], linestyle=style["ls"], linewidth=1.6,
+            marker=style["marker"], markersize=4, label=style["label"], zorder=3)  # fmt: skip
 
 
-def place_labels(fig) -> None:
-    """Direct-label each line at its last point, nudging labels apart
-    vertically (at least one text line) where line ends are close."""
-    fig.canvas.draw()  # settle axis limits so data -> pixel transforms are final
-    gap = 11 * fig.dpi / 72  # px between label centers
-    for ax in fig.axes:
-        ends = ax.__dict__.pop("_end_labels", [])
-        if not ends:
-            continue
-        placed = sorted((ax.transData.transform((x, y))[1], x, y, label) for x, y, label in ends)
-        targets = [py for py, *_ in placed]
-        for i in range(1, len(targets)):  # push up until each clears the one below
-            targets[i] = max(targets[i], targets[i - 1] + gap)
-        shift = max(0.0, targets[-1] - ax.bbox.y1)  # keep the top label inside the axes
-        for (py, x, y, label), target in zip(placed, targets, strict=True):
-            dy = (target - shift - py) * 72 / fig.dpi
-            ax.annotate(label, (x, y), xytext=(6, dy), textcoords="offset points",
-                        va="center", fontsize=8, color=TEXT, annotation_clip=False)  # fmt: skip
-
-
-def figure(plt, rows: int, cols: int, title: str):
-    fig, axes = plt.subplots(rows, cols, figsize=(4.8 * cols, 3.4 * rows + 0.6), squeeze=False)
+def figure(plt, rows: int, cols: int, width: float = 4.6, height: float = 3.2):
+    fig, axes = plt.subplots(rows, cols, figsize=(width * cols, height * rows + 0.5), squeeze=False)
     fig.patch.set_facecolor(SURFACE)
-    fig.suptitle(title, color=TEXT, fontsize=13, x=0.01, y=0.99, ha="left", va="top")
     return fig, axes
 
 
 def finish(plt, fig, axes, out: Path, name: str, legend_from) -> list[Path]:
-    # Title on top, legend centered along the bottom, so they never collide.
+    # Legend centered above the panels, as in a paper figure.
     handles, labels = legend_from.get_legend_handles_labels()
     height = fig.get_figheight()
-    bottom = 0.0
+    top = 0.05
     if len(labels) >= 2:
         # As many legend columns as fit the figure width; extra entries wrap.
         longest = max(len(label) for label in labels)
-        ncol = max(1, min(len(labels), int(fig.get_figwidth() / (0.6 + 0.075 * longest))))
+        ncol = max(1, min(len(labels), int(fig.get_figwidth() / (0.55 + 0.062 * longest))))
         rows = -(-len(labels) // ncol)
-        fig.legend(handles, labels, loc="lower center", ncol=ncol, frameon=False,
-                   fontsize=9, labelcolor=TEXT, bbox_to_anchor=(0.5, 0.0))  # fmt: skip
-        bottom = (0.2 + 0.25 * rows) / height
-    fig.tight_layout(rect=(0, bottom, 1, 1 - 0.3 / height))
-    place_labels(fig)
+        fig.legend(handles, labels, loc="upper center", ncol=ncol, frameon=False, fontsize=9,
+                   labelcolor=TEXT, bbox_to_anchor=(0.5, 1.0), handlelength=2.6)  # fmt: skip
+        top = (0.15 + 0.25 * rows) / height
+    fig.tight_layout(rect=(0, 0, 1, 1 - top))
     paths = []
     for ext in ("png", "svg"):
         path = out / f"{name}.{ext}"
@@ -223,72 +290,129 @@ def by_series(runs: list[dict]) -> dict[str, list[dict]]:
     return {s: sorted(groups[s], key=lambda r: r["rate"]) for s in series_order(set(groups))}
 
 
+def ecdf(values: list[float]) -> tuple[list[float], list[float]]:
+    xs = sorted(values)
+    return xs, [(i + 1) / len(xs) for i in range(len(xs))]
+
+
+def plot_cdfs(plt, runs: list[dict], styles: dict, out: Path, rates) -> list[Path]:
+    """Per offered rate: CDFs of TTFT (log scale) and E2E latency across
+    requests, with an inset on the slowest 10% of E2E."""
+    order = list(styles)
+    by_rate: dict[float, list[dict]] = {}
+    for r in runs:
+        if r["requests"]:
+            by_rate.setdefault(r["rate"], []).append(r)
+    written = []
+    for rate, rs in sorted(by_rate.items()):
+        if (rates and rate not in rates) or len({r["series"] for r in rs}) < 2:
+            continue
+        rs.sort(key=lambda r: order.index(r["series"]))
+        fig, axes = figure(plt, 1, 2, width=4.6, height=3.0)
+        ttft_ax, e2e_ax = axes[0]
+        style_axis(ttft_ax, "", "Fraction of requests", "Time to first token (s, log scale)", False)
+        style_axis(e2e_ax, "", "Fraction of requests", "End-to-end latency (s)", False)
+        ttft_ax.set_xscale("log")
+        inset = e2e_ax.inset_axes((0.42, 0.1, 0.53, 0.52))
+        style_axis(inset, "", "", "", False)
+        inset.tick_params(labelsize=7)
+        tails, ends = [], []
+        for r in rs:
+            st = styles[r["series"]]
+            line = {"color": st["color"], "linestyle": st["ls"], "drawstyle": "steps-post"}
+            ttft = [q["ttft"] for q in r["requests"]]
+            e2e = [q["latency"] for q in r["requests"]]
+            ttft_ax.plot(*ecdf(ttft), linewidth=1.6, label=st["label"], **line)
+            e2e_ax.plot(*ecdf(e2e), linewidth=1.6, **line)
+            inset.plot(*ecdf(e2e), linewidth=1.2, **line)
+            tails.append(common.percentile(e2e, 0.9))
+            ends.append(max(e2e))
+        for ax in (ttft_ax, e2e_ax):
+            ax.set_ylim(0, 1.0)
+        e2e_ax.set_xlim(left=0)
+        inset.set_ylim(0.9, 1.0)
+        inset.set_xlim(min(tails) * 0.95, max(ends) * 1.03)
+        inset.set_title("Top 10%", fontsize=7, color=TEXT, pad=2)
+        written += finish(plt, fig, axes, out, f"cdf_r{rate:g}", ttft_ax)
+    return written
+
+
 def plot_all(runs: list[dict], out: Path, args: argparse.Namespace) -> list[Path]:
     import matplotlib
 
     matplotlib.use("Agg")
     import matplotlib.pyplot as plt
 
+    apply_theme(plt)
     groups = by_series(runs)
-    colors = {s: SERIES_COLORS[i % len(SERIES_COLORS)] for i, s in enumerate(groups)}
-    if len(groups) > len(SERIES_COLORS):
-        print(f"note: {len(groups)} series; colors repeat past {len(SERIES_COLORS)}")
-    # Direct labels only when they fit beside the lines; the legend and curves.csv
-    # always carry identity and values.
-    direct = len(groups) <= 4 and max(len(s) for s in groups) <= 12
+    styles = series_styles(list(groups))
     rate_label = "Offered load (requests/s)"
     written = []
 
     # 1. Latency against offered rate.
-    fig, axes = figure(plt, 2, 3, "Latency vs offered load")
+    fig, axes = figure(plt, 2, 4)
     for ax, (key, title, unit, log) in zip(axes.flat, LATENCY_PANELS, strict=True):
         style_axis(ax, title, unit, rate_label, log)
         for s, rs in groups.items():
             draw_series(ax, [r["rate"] for r in rs], [r["summary"]["all"].get(key) for r in rs],
-                        colors[s], s, direct)  # fmt: skip
+                        styles[s])  # fmt: skip
     written += finish(plt, fig, axes, out, "latency_vs_rate", axes.flat[0])
 
+    # 1b. End-to-end latency and TTFT alone, p50/p95/p99 in seconds.
+    for metric, title, name in (("e2el", "End-to-end latency", "e2e"), ("ttft", "TTFT", "ttft")):
+        fig, axes = figure(plt, 1, 3)
+        for ax, q in zip(axes.flat, (50, 95, 99), strict=True):
+            style_axis(ax, f"{title}, p{q}", "s", rate_label, True)
+            for s, rs in groups.items():
+                values = [r["summary"]["all"].get(f"{metric}_p{q}_ms") for r in rs]
+                seconds = [v / 1000 if v is not None else None for v in values]
+                draw_series(ax, [r["rate"] for r in rs], seconds, styles[s])
+        written += finish(plt, fig, axes, out, f"{name}_vs_rate", axes.flat[0])
+
     # 2. Throughput: does the system keep up with the offered load?
-    fig, axes = figure(plt, 1, 2, "Throughput vs offered load")
+    fig, axes = figure(plt, 1, 2)
     ax = axes[0][0]
     style_axis(ax, "Achieved requests/s", "requests/s", rate_label, False)
     top = max(r["rate"] for r in runs)
-    ax.plot([0, top], [0, top], color=REFERENCE, linewidth=1, linestyle="--", zorder=2)
+    ax.plot([0, top], [0, top], color=REFERENCE, linewidth=1, linestyle=":", zorder=2)
     ax.annotate("achieved = offered", (0.5 * top, 0.5 * top), xytext=(10, -4),
                 textcoords="offset points", ha="left", va="top", fontsize=8, color=TEXT_2)  # fmt: skip
     for s, rs in groups.items():
         draw_series(ax, [r["rate"] for r in rs], [r["summary"]["request_throughput"] for r in rs],
-                    colors[s], s, direct)  # fmt: skip
+                    styles[s])  # fmt: skip
     ax = axes[0][1]
     style_axis(ax, "Output tokens/s", "tokens/s", rate_label, False)
     for s, rs in groups.items():
         draw_series(ax, [r["rate"] for r in rs], [r["summary"]["output_throughput"] for r in rs],
-                    colors[s], s, direct)  # fmt: skip
+                    styles[s])  # fmt: skip
     written += finish(plt, fig, axes, out, "throughput_vs_rate", axes[0][0])
 
     # 3. Orca style: latency against achieved throughput.
-    fig, axes = figure(plt, 1, 1, "Latency vs achieved throughput")
+    fig, axes = figure(plt, 1, 1, width=5.6)
     ax = axes[0][0]
-    style_axis(ax, "Normalized latency, p50", "ms per output token", "Achieved requests/s", False)
+    style_axis(
+        ax, "", "Normalized latency, p50 (ms per output token)", "Achieved requests/s", False
+    )
     for s, rs in groups.items():
         draw_series(ax, [r["summary"]["request_throughput"] for r in rs],
-                    [r["summary"]["all"].get("norm_p50_ms") for r in rs], colors[s], s, direct)  # fmt: skip
+                    [r["summary"]["all"].get("norm_p50_ms") for r in rs], styles[s])  # fmt: skip
+    # A fixed window shows the slope as latency rises; overloaded points run off the top.
+    ax.set_ylim(*args.throughput_ylim)
     written += finish(plt, fig, axes, out, "latency_vs_throughput", ax)
 
     # 4. SLO attainment and goodput.
     if any(r["attainment"] is not None for r in runs):
-        fig, axes = figure(plt, 1, 1, "SLO attainment vs offered load")
+        fig, axes = figure(plt, 1, 1, width=5.6)
         ax = axes[0][0]
-        title = f"Requests with TTFT ≤ {args.ttft_slo_ms:g} ms and TPOT ≤ {args.tpot_slo_ms:g} ms"
-        style_axis(ax, title, "share of requests", rate_label, False)
+        ylabel = f"Requests with TTFT ≤ {args.ttft_slo_ms:g} ms, TPOT ≤ {args.tpot_slo_ms:g} ms"
+        style_axis(ax, "", ylabel, rate_label, False)
         ax.set_ylim(0, 1.05)
-        ax.axhline(args.target, color=REFERENCE, linewidth=1, linestyle="--", zorder=2)
+        ax.axhline(args.target, color=REFERENCE, linewidth=1, linestyle=":", zorder=2)
         ax.annotate(f"{args.target:.0%} target", (0, args.target), xytext=(2, 4),
                     textcoords="offset points", fontsize=8, color=TEXT_2,
                     xycoords=("axes fraction", "data"))  # fmt: skip
         for s, rs in groups.items():
-            draw_series(ax, [r["rate"] for r in rs], [r["attainment"] for r in rs], colors[s], s,
-                        direct)  # fmt: skip
+            draw_series(ax, [r["rate"] for r in rs], [r["attainment"] for r in rs], styles[s])
         written += finish(plt, fig, axes, out, "slo_attainment", ax)
 
     # 5. Per-class latency, when runs split requests into classes.
@@ -297,7 +421,7 @@ def plot_all(runs: list[dict], out: Path, args: argparse.Namespace) -> list[Path
         - {"uniform"}
     )
     if classes:
-        fig, axes = figure(plt, 2, len(classes), "Latency by request class")
+        fig, axes = figure(plt, 2, len(classes))
         for col, cls in enumerate(classes):
             for row, (key, title, log) in enumerate(
                 (("ttft_p99_ms", "TTFT p99", True), ("e2el_p50_ms", "E2E p50", True))
@@ -307,8 +431,11 @@ def plot_all(runs: list[dict], out: Path, args: argparse.Namespace) -> list[Path
                 for s, rs in groups.items():
                     have = [r for r in rs if cls in r["summary"]]
                     draw_series(ax, [r["rate"] for r in have],
-                                [r["summary"][cls].get(key) for r in have], colors[s], s, direct)  # fmt: skip
+                                [r["summary"][cls].get(key) for r in have], styles[s])  # fmt: skip
         written += finish(plt, fig, axes, out, "classes_vs_rate", axes[0][0])
+
+    # 6. Per-request CDFs at each rate.
+    written += plot_cdfs(plt, runs, styles, out, args.cdf_rates)
     return written
 
 
@@ -319,6 +446,8 @@ CSV_FIELDS = [
     "output_throughput",
     "norm_mean_ms",
     "norm_p50_ms",
+    "e2el_p50_ms",
+    "e2el_p95_ms",
     "e2el_p99_ms",
     "ttft_p50_ms",
     "ttft_p99_ms",
@@ -361,6 +490,17 @@ def main(argv: list[str] | None = None) -> int:
         "--tpot-slo-ms", type=float, default=50.0, help="about 2x the unloaded TPOT (~23 ms)"
     )
     parser.add_argument("--target", type=float, default=0.9, help="SLO attainment for goodput")
+    parser.add_argument(
+        "--cdf-rates", type=float, nargs="+", help="rates to draw CDFs for (default: every rate)"
+    )
+    parser.add_argument(
+        "--throughput-ylim",
+        type=float,
+        nargs=2,
+        default=[20.0, 80.0],
+        metavar=("LO", "HI"),
+        help="y range of latency_vs_throughput, in ms per output token (default: 20 80)",
+    )
     args = parser.parse_args(argv)
 
     runs = load_runs(args.folders, args.ttft_slo_ms, args.tpot_slo_ms)

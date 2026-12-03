@@ -52,6 +52,7 @@ COLUMNS = [
     ("TTFT p50", "ttft_p50_ms", "{:.0f}"),
     ("TTFT p99", "ttft_p99_ms", "{:.0f}"),
     ("TPOT p50", "tpot_p50_ms", "{:.1f}"),
+    ("E2E p95", "e2el_p95_ms", "{:.0f}"),
     ("E2E p99", "e2el_p99_ms", "{:.0f}"),
 ]
 

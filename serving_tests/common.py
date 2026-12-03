@@ -749,7 +749,7 @@ def request_records(result: dict) -> tuple[list[dict], int]:
 
 
 def latency_stats(requests: list[dict]) -> dict:
-    """Latency (ms): mean, p50 and p99 of TTFT, TPOT, ITL, end to end (E2E)
+    """Latency (ms): mean, p50, p95 and p99 of TTFT, TPOT, ITL, end to end (E2E)
     and normalized latency (E2E / output tokens), plus the maximum E2E.
 
     TPOT is per request: (E2E - TTFT) / (output tokens - 1). ITL pools every
@@ -768,7 +768,7 @@ def latency_stats(requests: list[dict]) -> dict:
     series = (("ttft", ttft), ("tpot", tpot), ("itl", itl), ("e2el", e2e), ("norm", norm))
     for key, values in series:
         stats[f"{key}_mean_ms"] = statistics.fmean(values) if values else float("nan")
-        for q in (50, 99):
+        for q in (50, 95, 99):
             stats[f"{key}_p{q}_ms"] = percentile(values, q / 100)
     stats["e2el_max_ms"] = max(e2e, default=float("nan"))
     return stats
@@ -948,6 +948,7 @@ CLASS_CSV_FIELDS = [
     "itl_p50_ms",
     "itl_p99_ms",
     "e2el_p50_ms",
+    "e2el_p95_ms",
     "e2el_p99_ms",
     "e2el_max_ms",
     "norm_p50_ms",
@@ -962,6 +963,7 @@ DEFAULT_COLUMNS = [
     ("TTFT p99", "ttft_p99_ms", "{:.0f}"),
     ("TPOT p50", "tpot_p50_ms", "{:.1f}"),
     ("E2E p50", "e2el_p50_ms", "{:.0f}"),
+    ("E2E p95", "e2el_p95_ms", "{:.0f}"),
     ("E2E p99", "e2el_p99_ms", "{:.0f}"),
 ]
 
