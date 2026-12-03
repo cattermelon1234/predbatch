@@ -22,6 +22,8 @@ ARMS = (
     ("lease-mlp (orig)", "lease-mlp.json"),
     ("cutoff-async L40", "lease-mlp-cutoff-async.json"),
     ("cutoff-async L20", "layer20/lease-mlp-cutoff-async.json"),
+    ("refresh1.5 L20", "layer20/lease-mlp-refresh-cutoff-async.json"),
+    ("refresh1.25 L20", "layer20-growth1.25/lease-mlp-refresh-cutoff-async.json"),
 )
 # key, title, lower is better
 METRICS = (
@@ -34,17 +36,21 @@ METRICS = (
     ("p95_e2el_ms", "p95 E2E", True),
     ("p99_e2el_ms", "p99 E2E", True),
     ("p95_stall_ms", "p95 stall", True),
+    ("stalls_over_2s", "stalls>2s", True),
     ("preemptions", "preempts", True),
     ("prediction_mae", "pred MAE", True),
     ("prediction_r2", "pred R2", False),
 )
-REFERENCES = ("fcfs-async", "fcfs-sync")
+REFERENCES = ("fcfs-async", "fcfs-sync", "cutoff-async L20")
 
 
 def load(path):
     result = json.loads(path.read_text())
     metrics = {key: result.get(key) for key, _, _ in METRICS}
     metrics["p95_stall_ms"] = p95_stall_ms(result)
+    metrics["stalls_over_2s"] = sum(
+        1 for itl in result.get("itls") or [] if itl and max(itl) > 2
+    )
     report = path.with_name(path.stem + ".prediction-report.json")
     if report.is_file():
         data = json.loads(report.read_text())
@@ -104,13 +110,13 @@ def paired_table(runs, reference):
     if not seeds:
         return f"(no seed has {reference})"
     lines = [f"Change vs {reference} on the same seed: mean % [min, max] and seeds better"]
-    lines.append(f"{'arm':<18}" + "".join(f"  {t:>22}" for _, t, _ in METRICS[:9]))
+    lines.append(f"{'arm':<18}" + "".join(f"  {t:>22}" for _, t, _ in METRICS[:10]))
     lines.append("-" * len(lines[1]))
     for label, _ in ARMS:
         if label == reference:
             continue
         cells, any_value = [], False
-        for key, _, lower in METRICS[:9]:
+        for key, _, lower in METRICS[:10]:
             changes = []
             for seed in seeds:
                 arm, ref = runs[seed].get(label), runs[seed][reference]
