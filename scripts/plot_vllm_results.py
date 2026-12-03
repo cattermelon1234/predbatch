@@ -517,6 +517,9 @@ DECODE_ARMS = {
     "adaptive-conservative": ("MLP conservative", "#16806F", "v"),
     "adaptive-agreed": ("MLP agreed", "#AE4A15", "*"),
     "adaptive-aggressive": ("MLP aggressive", "#7E4F97", "h"),
+    "adaptive-sjf": ("Adaptive SJF", "#BA382E", ">"),
+    "adaptive-sjf-nonpreemptive": ("Adaptive SJF, no policy preemption", "#A24468", "<"),
+    "eos-only": ("GPU EOS-only", "#886619", "d"),
 }
 
 
@@ -580,7 +583,7 @@ def plot_decode_tradeoff(plt, points: list[dict], output: Path, formats: list[st
     from matplotlib.lines import Line2D
 
     rates = sorted({row["offered_requests_per_s"] for row in points})
-    figure, axes = plt.subplots(len(rates), 2, figsize=(12.5, 3.35 * len(rates) + 1.2),
+    figure, axes = plt.subplots(len(rates), 2, figsize=(12.5, 3.35 * len(rates) + 1.5),
                                squeeze=False)
     panels = (
         ("output_tokens_s", "Achieved output tokens / second", True),
@@ -615,10 +618,10 @@ def plot_decode_tradeoff(plt, points: list[dict], output: Path, formats: list[st
         for arm, (label, color, marker) in DECODE_ARMS.items() if arm in observed
     ]
     legend.append(Line2D([], [], color="#64748B", linestyle="--", label="Fixed frontier"))
-    figure.suptitle("Decode scheduling throughput and latency", fontsize=16)
-    figure.legend(handles=legend, loc="upper center", bbox_to_anchor=(.5, .965),
-                  ncols=5, frameon=False)
-    figure.set_layout_engine("tight", rect=(0, 0, 1, 1 - 1.1 / figure.get_figheight()))
+    figure.suptitle("Decode scheduling throughput and latency", fontsize=16, y=.98)
+    figure.legend(handles=legend, loc="upper center", bbox_to_anchor=(.5, .91),
+                  ncols=4, frameon=False)
+    figure.set_layout_engine("tight", rect=(0, 0, 1, 1 - 1.15 / figure.get_figheight()))
     paths = []
     for suffix in formats:
         path = output / f"decode_tradeoff.{suffix}"

@@ -8,6 +8,7 @@
 #   bash scripts/run_lease_replay.sh lease-80   # just one
 #   bash scripts/run_lease_replay.sh fcfs-sync lease-mlp lease-80
 #   bash scripts/run_lease_replay.sh lease-mlp-aging lease-mlp-early lease-mlp-aging-early
+#   bash scripts/run_lease_replay.sh lease-mlp-shuffled
 # PREDICTOR overrides the MLP checkpoint used by lease-mlp.
 # Override VLLM_FORK to use a separate checkout during migration.
 # Bootstrap a reference with fcfs-sync, then set BASELINE to its saved JSON.
@@ -40,13 +41,15 @@ ORACLE_FILE="$OUT/oracle-lengths.json"
 PREDICTOR="${PREDICTOR:-$PROJECT_ROOT/models/vicuna-length-predictor/mlp128.safetensors}"
 [[ "$PREDICTOR" = /* ]] || PREDICTOR="$PROJECT_ROOT/$PREDICTOR"
 PORT=8000
+SHUFFLE_REFERENCE="$PROJECT_ROOT/runs/lease-replay-any-turn"
+SHUFFLE_FILE="$OUT/shuffled-predictions.json"
 
 if (($#)); then CONFIGS=("$@"); else CONFIGS=(fcfs-sync lease-100 lease-80 lease-50); fi
 for name in "${CONFIGS[@]}"; do
   case "$name" in
     fcfs-sync|lease-100|lease-80|lease-50) ;;
     lease-fcfs-2|lease-fcfs-4|lease-fcfs-8|lease-fcfs-16|lease-fcfs-32) ;;
-    lease-mlp|lease-mlp-aging|lease-mlp-early|lease-mlp-aging-early|lease-sjf-whole|lease-adaptive-*)
+    lease-mlp|lease-mlp-shuffled|lease-mlp-aging|lease-mlp-early|lease-mlp-aging-early|lease-sjf-whole|lease-adaptive-*)
       [[ -f "$PREDICTOR" ]] || { echo "Missing predictor checkpoint: $PREDICTOR" >&2; exit 1; } ;;
     *) echo "unknown config $name" >&2; exit 1 ;;
   esac
@@ -106,6 +109,8 @@ for name in "${CONFIGS[@]}"; do
      python - "$OUT/$name.json" "$name" <<'PY_RESUME'
 import json
 import sys
+from pathlib import Path
+
 try:
     with open(sys.argv[1]) as file:
         result = json.load(file)
@@ -114,6 +119,9 @@ try:
         and result.get("failed", 0) == 0 and result["duration"] > 0
         and result["request_rate"] == 2.0 and int(result["output_cap"]) == 2048
     )
+    if complete and sys.argv[2] == "lease-mlp-shuffled":
+        audit = json.loads(Path(sys.argv[1]).with_suffix(".shuffle-audit.json").read_text())
+        complete = audit.get("requests_with_verified_assignment") == 200 and audit.get("shuffle_seed") == 6800
 except (OSError, ValueError, KeyError, TypeError):
     complete = False
 sys.exit(not complete)
@@ -136,6 +144,7 @@ PY_RESUME
     lease-mlp-aging-early) starvation_interval_ms=10; early_token_bonus=1000000 ;;
   esac
   extra=()
+  case_metadata=()
   prediction_log="$OUT/$name.predictions.jsonl"
   rm -f "$prediction_log"
   if [[ -n "$acc" ]]; then
@@ -176,6 +185,18 @@ PY
       --scheduler-cls vllm.v1.core.sched.lease_sweep_scheduler.LeaseSweepScheduler
       --additional-config "$case_config"
     )
+  elif [[ "$name" = lease-mlp-shuffled ]]; then
+    if [[ "$LEASE_ITERS" != 8 ]]; then
+      echo "The shuffled control requires the original eight-step lease." >&2
+      exit 1
+    fi
+    python -m scripts.shuffle_lease_predictions prepare "$DATASET" \
+      "$SHUFFLE_REFERENCE/lease-mlp.json" "$SHUFFLE_REFERENCE/lease-mlp.predictions.jsonl" "$SHUFFLE_FILE"
+    extra=(
+      --scheduler-cls vllm.v1.core.sched.length_aware_scheduler.LengthAwareScheduler
+      --additional-config "{\"length_aware_scheduler\":{\"lease_iterations\":8,\"predictor_checkpoint\":\"$PREDICTOR\",\"prediction_log_file\":\"$prediction_log\",\"shuffled_length_file\":\"$SHUFFLE_FILE\"}}"
+    )
+    case_metadata=("shuffle_seed=6800")
   elif [[ "$name" = lease-mlp* ]]; then
     extra=(
       --scheduler-cls vllm.v1.core.sched.length_aware_scheduler.LengthAwareScheduler
@@ -228,7 +249,7 @@ PY
     --metric-percentiles 50,95,99 \
     --metadata "output_cap=$CAP" "scheduler=$name" cache_protocol=fresh_server \
       "lease_iterations=$case_lease_iters" "starvation_interval_ms=$starvation_interval_ms" \
-      "early_token_bonus=$early_token_bonus" \
+      "early_token_bonus=$early_token_bonus" ${case_metadata[@]+"${case_metadata[@]}"} \
     --save-result --save-detailed \
     --result-dir "$OUT" --result-filename "$name.json" \
     2>&1 | tee "$OUT/$name.bench.log"
@@ -241,6 +262,10 @@ PY
       --oracle-file "$ORACLE_FILE" --result "$OUT/$name.json" \
       --oracle-accuracy "$acc" --oracle-seed "$ORACLE_SEED") | tee "$OUT/$name.audit.json"
   fi
+  if [[ "$name" = lease-mlp-shuffled ]]; then
+    python -m scripts.shuffle_lease_predictions audit \
+      "$SHUFFLE_FILE" "$OUT/$name.json" "$prediction_log" | tee "$OUT/$name.shuffle-audit.json"
+  fi
   if [[ -s "$prediction_log" ]]; then
     python scripts/prediction_report.py "$prediction_log" --result "$OUT/$name.json" \
       | tee "$OUT/$name.prediction-report.json"
@@ -249,8 +274,12 @@ done
 
 runs=(); labels=(); sweep_cases=(); plot_flags=()
 if [[ -f "$BASELINE" ]]; then runs+=("$BASELINE"); labels+=(fcfs-reference); fi
+if [[ -f "$OUT/lease-mlp-shuffled.json" && "$OUT" != "$SHUFFLE_REFERENCE" &&
+      -f "$SHUFFLE_REFERENCE/lease-mlp.json" && ! -f "$OUT/lease-mlp.json" ]]; then
+  runs+=("$SHUFFLE_REFERENCE/lease-mlp.json"); labels+=(lease-mlp)
+fi
 while IFS= read -r arm; do sweep_cases+=("$arm"); done < <(python scripts/lease_sweep.py)
-for name in fcfs-sync lease-mlp lease-mlp-aging lease-mlp-early lease-mlp-aging-early lease-100 lease-80 lease-50 "${sweep_cases[@]}"; do
+for name in fcfs-sync lease-mlp lease-mlp-shuffled lease-mlp-aging lease-mlp-early lease-mlp-aging-early lease-100 lease-80 lease-50 "${sweep_cases[@]}"; do
   [[ "$OUT/$name.json" = "$BASELINE" ]] && continue
   [[ -f "$OUT/$name.json" ]] && runs+=("$OUT/$name.json") && labels+=("$name")
 done

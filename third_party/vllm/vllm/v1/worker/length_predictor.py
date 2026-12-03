@@ -27,6 +27,7 @@ class LengthPredictorConfig:
     starvation_interval_ms: int = 0
     early_token_bonus: int = 0
     predictor_disabled: bool = False
+    shuffled_length_file: str | None = None
 
     @classmethod
     def from_vllm_config(cls, config: "VllmConfig") -> "LengthPredictorConfig | None":
@@ -77,6 +78,12 @@ class LengthPredictorConfig:
                 raise ValueError(
                     "oracle_length_file requires oracle_accuracy and a local path"
                 )
+        if result.shuffled_length_file is not None and (
+            not isinstance(result.shuffled_length_file, str)
+            or not result.shuffled_length_file
+            or result.predictor_checkpoint is None
+        ):
+            raise ValueError("shuffled_length_file requires a local path and predictor_checkpoint")
         if result.prediction_log_file is not None and (
             not isinstance(result.prediction_log_file, str)
             or not result.prediction_log_file

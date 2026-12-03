@@ -1,0 +1,9 @@
+{
+  "shuffle_seed": 6800,
+  "requests_with_verified_assignment": 200,
+  "predictions_from_other_prompts": 200,
+  "output_lengths_changed_vs_mlp": 12,
+  "original_mlp_output_tokens": 54771,
+  "shuffled_output_tokens": 54438,
+  "shuffled_prediction_pearson": -0.039033503934947304
+}

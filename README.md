@@ -56,7 +56,9 @@ The runner resolves workloads and output paths from this repository's root.
 Set `VLLM_FORK` to use a separate vLLM checkout during migration.
 
 See [INT4 grouped-decode experiments](docs/quantized-decode.md) for the nine-policy
-replay, timing profiles, and reproduction commands.
+replay, timing profiles, and reproduction commands. The
+[additional serving results](docs/serving-experiment-results.md) cover FP16
+seed repeats, a shuffled-MLP control, and KV admission.
 
 ## Plot benchmark results
 

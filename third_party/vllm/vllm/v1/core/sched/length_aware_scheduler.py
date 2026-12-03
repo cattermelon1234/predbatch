@@ -41,6 +41,11 @@ class LengthAwareScheduler(Scheduler):
             if config.oracle_length_file is not None
             else None
         )
+        self.shuffled_lengths = (
+            load_oracle_lengths(config.shuffled_length_file)
+            if config.shuffled_length_file is not None
+            else None
+        )
         self.raw_predictions: dict[str, float] = {}
         self.prediction_log = (
             open(config.prediction_log_file, "a", buffering=1)  # noqa: SIM115
@@ -196,6 +201,13 @@ class LengthAwareScheduler(Scheduler):
             request = self.requests.get(req_id)
             if request is not None and request.predicted_total_output_tokens is None:
                 self.raw_predictions[req_id] = value
+                if self.shuffled_lengths is not None:
+                    if request.prompt_token_ids is None:
+                        raise ValueError("Shuffled replay requires prompt token IDs")
+                    key = prompt_token_key(request.prompt_token_ids)
+                    if key not in self.shuffled_lengths:
+                        raise ValueError("Prompt missing from the shuffled prediction lookup")
+                    value = self.shuffled_lengths[key]
                 request.predicted_total_output_tokens = (
                     min(request.max_tokens, max(1, math.ceil(value)))
                     if math.isfinite(value)

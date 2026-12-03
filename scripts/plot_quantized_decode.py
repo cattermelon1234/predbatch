@@ -27,33 +27,52 @@ def read_csv(path, key):
 
 
 def plot_serving(plt, rows, output):
-    figure, axes = plt.subplots(1, 2, figsize=(11, 4.5), layout="constrained")
+    figure, axes = plt.subplots(1, 2, figsize=(11.7, 4.05), sharex=True)
+    figure.subplots_adjust(left=0.105, right=0.972, top=0.852, bottom=0.275, wspace=0.29)
     fixed = [arm for arm in POLICIES if arm.startswith("fixed-")]
-    other = [arm for arm in POLICIES if arm not in fixed]
+    adaptive = {
+        "adaptive-minimum": "#b6512a",
+        "adaptive-p10": "#148273",
+        "adaptive-oracle-minimum": "#7652a1",
+    }
     stock = rows["stock"]
-    figure.suptitle(
-        f"INT4 Vicuna at {stock['offered_requests_per_s']} offered requests/s"
-        f" · {stock['completed']} requests per policy"
-    )
-    for axis, metric, label, scale in zip(
-        axes, ("p95_ttft_ms", "p95_tpot_ms"),
+    blue = "#245e9a"
+    throughput = [float(rows[arm]["output_tokens_per_s"]) for arm in fixed]
+    for axis, metric, label, scale, offsets in zip(
+        axes,
+        ("p95_ttft_ms", "p95_tpot_ms"),
         ("p95 time to first token (s)", "p95 time per output token (ms)"),
-        (1000, 1), strict=True,
+        (1000, 1),
+        (((0, -13), (0, -13), (0, -13), (-6, -14), (9, 10)),
+         ((0, -13), (0, -13), (0, -13), (-6, 12), (9, -11))),
+        strict=True,
     ):
-        x = [float(rows[arm]["output_tokens_per_s"]) for arm in fixed]
-        y = [float(rows[arm][metric]) / scale for arm in fixed]
-        axis.plot(x, y, "o-", color="#3869a0", label="Fixed caps")
-        for arm, px, py in zip(fixed, x, y, strict=True):
-            axis.annotate(arm.removeprefix("fixed-"), (px, py), xytext=(3, 4),
-                          textcoords="offset points")
-        for arm, marker in zip(other, ("X", "D", "^", "s"), strict=True):
-            row = rows[arm]
-            axis.scatter(float(row["output_tokens_per_s"]), float(row[metric]) / scale,
-                         marker=marker, label=POLICIES[arm])
-        axis.set(xlabel="Output tokens/s", ylabel=label)
-        axis.grid(alpha=0.25)
-    axes[0].legend(fontsize=8)
-    figure.savefig(output, dpi=160)
+        stock_x = float(stock["output_tokens_per_s"])
+        stock_y = float(stock[metric]) / scale
+        axis.axvline(stock_x, color="#a7b5c2", linewidth=1, linestyle=":")
+        axis.axhline(stock_y, color="#a7b5c2", linewidth=1, linestyle=":")
+        axis.scatter(stock_x, stock_y, marker="X", c="#465669", s=80, edgecolor="white",
+                     linewidth=0.7, zorder=5, label="Stock FCFS")
+        latency = [float(rows[arm][metric]) / scale for arm in fixed]
+        axis.plot(throughput, latency, "o-", color=blue, markersize=7.1, linewidth=1.6,
+                  markeredgecolor="white", markeredgewidth=0.65, zorder=3, label="Fixed step budget")
+        for arm, x, y, offset in zip(fixed, throughput, latency, offsets, strict=True):
+            axis.annotate(arm.removeprefix("fixed-"), (x, y), xytext=offset,
+                          textcoords="offset points", ha="center", va="center", color=blue)
+        for arm, color in adaptive.items():
+            axis.scatter(float(rows[arm]["output_tokens_per_s"]), float(rows[arm][metric]) / scale,
+                         marker="s", c=color, s=78, edgecolor="white", linewidth=0.7,
+                         zorder=4, label=POLICIES[arm])
+        axis.set_title(label, loc="left", weight="bold", pad=11)
+        axis.set_xlabel("Achieved output tokens/s", labelpad=7)
+        axis.margins(x=0.105, y=0.16)
+        axis.grid(color="#e4ebf0", linewidth=0.85)
+        axis.set_axisbelow(True)
+        axis.spines[["top", "right"]].set_visible(False)
+        axis.spines[["left", "bottom"]].set_color("#b7c6d1")
+    figure.legend(*axes[0].get_legend_handles_labels(), ncol=5, loc="lower center",
+                  bbox_to_anchor=(0.535, 0.061), frameon=False, fontsize=9.4)
+    figure.savefig(output, dpi=200, facecolor="white")
     plt.close(figure)
 
 
