@@ -120,9 +120,12 @@ def common_prefix(names: list[str]) -> str:
 
 
 def series_order(names: set[str]) -> list[str]:
-    def key(name: str) -> tuple[int, str]:
+    def key(name: str) -> tuple[int, int, str]:
+        # Baselines (no lease/oracle in the name, e.g. "async") always come
+        # first, so a scheduler keeps its color from one chart set to the next.
+        ours = "lease" in name or "oracle" in name
         ranks = [i for i, word in enumerate(PREFERENCE) if word in name]
-        return (min(ranks) if ranks else len(PREFERENCE), name)
+        return (ours, min(ranks) if ranks else len(PREFERENCE), name)
 
     return sorted(names, key=key)
 

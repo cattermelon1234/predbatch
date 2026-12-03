@@ -1,6 +1,6 @@
 {
   "eval": "natural-lengths",
-  "workload": "runs/natural-lengths/workloads/natural-cap2048-n540-s42.jsonl",
+  "workload": "runs/natural-lengths-pcie/workloads/natural-cap2048-n540-s42.jsonl",
   "dataset": "data/vicuna13b-test.jsonl",
   "rate": 2.5,
   "burstiness": 1.0,
