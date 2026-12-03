@@ -505,6 +505,9 @@ def main(argv: list[str] | None = None) -> int:
     )
     parser.add_argument("--target", type=float, default=0.9, help="SLO attainment for goodput")
     parser.add_argument(
+        "--max-rate", type=float, help="leave out runs above this offered rate (req/s)"
+    )
+    parser.add_argument(
         "--cdf-rates", type=float, nargs="+", help="rates to draw CDFs for (default: every rate)"
     )
     parser.add_argument(
@@ -518,6 +521,8 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
 
     runs = load_runs(args.folders, args.ttft_slo_ms, args.tpot_slo_ms)
+    if args.max_rate is not None:
+        runs = [r for r in runs if r["rate"] <= args.max_rate]
     out = args.out or args.folders[0] / "curves"
     out.mkdir(parents=True, exist_ok=True)
     written = plot_all(runs, out, args)
