@@ -26,8 +26,9 @@ from .common import (
 class BoundaryEncoder:
     """Keep selected vectors, never all-token activations from every layer."""
 
-    def __init__(self, model, layers, device, pad_token_id=0):
+    def __init__(self, model, layers, device, pad_token_id=0, raw_final=False):
         self.model = model.eval().requires_grad_(False)
+        self.raw_final = raw_final
         self.layers = tuple(layers)
         self.device = torch.device(device)
         self.pad_token_id = pad_token_id
@@ -78,7 +79,7 @@ class BoundaryEncoder:
                     self.model.embed_tokens
                     if layer == 0
                     else self.model.norm
-                    if layer == self.depth
+                    if layer == self.depth and not self.raw_final
                     else self.model.layers[layer - 1]
                 )
                 handles.append(module.register_forward_hook(hook_for(layer)))
@@ -112,7 +113,9 @@ class BoundaryEncoder:
                 raise ValueError(f"Causal-prefix check failed at layer {layer}: {relative}")
 
 
-def extract_features(prepared, output, layers, batch_size, encode, runtime, depth=40):
+def extract_features(
+    prepared, output, layers, batch_size, encode, runtime, depth=40, raw_final=False
+):
     source = verify_prepared(prepared)
     layers = tuple(sorted(layers))
     if not layers or len(set(layers)) != len(layers) or min(layers) < 0 or max(layers) > depth:
@@ -139,7 +142,7 @@ def extract_features(prepared, output, layers, batch_size, encode, runtime, dept
                 "convention": "token_embedding"
                 if layer == 0
                 else "final_rmsnorm"
-                if layer == depth
+                if layer == depth and not raw_final
                 else "post_block_residual",
             }
             for layer in layers
@@ -147,6 +150,9 @@ def extract_features(prepared, output, layers, batch_size, encode, runtime, dept
         "position": "prompt_token_count - 1; all eligible turns in each prepared conversation",
         "label": source["label"],
     }
+    if raw_final:
+        # Only recorded when set, so existing final-RMSNorm contracts still resume and match.
+        contract["raw_final"] = True
     output.parent.mkdir(parents=True, exist_ok=True)
     with output.with_name(output.name + ".lock").open("a") as lock:
         fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
@@ -236,6 +242,11 @@ def main():
     parser.add_argument("--layers", type=int, nargs="+", default=DEFAULT_LAYERS)
     parser.add_argument("--batch-size", type=int, default=1)
     parser.add_argument("--device", choices=("cuda", "cpu"), default="cuda")
+    parser.add_argument(
+        "--raw-final",
+        action="store_true",
+        help="Capture the last layer as the raw block output instead of after the final RMSNorm",
+    )
     args = parser.parse_args()
     if args.device == "cuda" and not torch.cuda.is_available():
         parser.error("CUDA is unavailable; activate your GPU environment")
@@ -261,7 +272,9 @@ def main():
                 torch_dtype=torch.float16 if args.device == "cuda" else torch.float32,
                 attn_implementation="sdpa",
             ).to(args.device)
-            encoder = BoundaryEncoder(model, args.layers, args.device, config.eos_token_id or 0)
+            encoder = BoundaryEncoder(
+                model, args.layers, args.device, config.eos_token_id or 0, args.raw_final
+            )
             encoder.check_causality()
         return encoder(batch)
 
@@ -273,6 +286,7 @@ def main():
         encode,
         runtime,
         config.num_hidden_layers,
+        args.raw_final,
     )
 
 

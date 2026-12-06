@@ -206,6 +206,36 @@ Each command supports `--help`. Outputs are ignored under this folder's
 `artifacts/`; put any alternative output path outside tracked source. The default
 baseline and experiment do not read or overwrite the existing MLP checkpoint.
 
+## Layer-delta follow-up
+
+`delta.py` asks whether differences between layers carry length information beyond layer 20.
+It trains Ridge, MLP-128 and MLP-256 (three seeds) on each feature set, with the same settings
+as `train.py`, and reports validation and test scores. Paired test MAE is compared with layer 20
+for the same model type.
+
+| Set | Input |
+| --- | --- |
+| `l20` | Layer 20 (baseline) |
+| `d20_10`, `d30_20` | Layer 20 − 10, layer 30 − 20 |
+| `l20+d20_10`, `l20+d30_20` | Layer 20 concatenated with that delta |
+| `r40` | Raw block-40 output, before the final RMSNorm |
+| `d40r_20` | Raw block 40 − layer 20: everything blocks 21–40 add |
+| `l20+d40r_20` | Layer 20 concatenated with that delta |
+
+Layer 0 is excluded: it is the same template-token embedding for every turn, so a 0-to-20 delta
+equals layer 20 after mean-centering. The raw-block sets need a second extraction from the same
+prepared subset; it captures layer 20 again so each delta comes from a single forward pass:
+
+```bash
+python -m experiments.layer_ablation.extract --layers 20 40 --raw-final \
+  --output experiments/layer_ablation/artifacts/features_raw40
+python -m experiments.layer_ablation.delta \
+  --raw-data experiments/layer_ablation/artifacts/features_raw40
+```
+
+Without `--raw-data`, only the sets built from the existing features run. With about 200 test
+conversations, differences inside roughly ±5 tokens of MAE are unresolved.
+
 ## Local verification
 
 Install pytest in the experiment environment and run from the project root:
