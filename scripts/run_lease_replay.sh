@@ -7,6 +7,14 @@
 #   bash scripts/run_lease_replay.sh            # all configs
 #   bash scripts/run_lease_replay.sh lease-80   # just one
 #   bash scripts/run_lease_replay.sh fcfs-sync lease-mlp lease-80
+#   bash scripts/run_lease_replay.sh lease-mlp-aging lease-mlp-early lease-mlp-aging-early
+#   bash scripts/run_lease_replay.sh fcfs-async lease-mlp-async   # async scheduling
+#   bash scripts/run_lease_replay.sh lease-mlp-cutoff lease-mlp-refresh lease-mlp-refresh-cutoff
+# -cutoff stops preempting requests past PREEMPTION_CUTOFF (0.8) of their estimate;
+# -refresh grows an outrun estimate by OVERRUN_GROWTH (1.5) instead of treating the
+# request as one token from done.
+# Append -async to fcfs-sync's FCFS (as fcfs-async) or any lease-mlp arm to overlap
+# host scheduling with GPU execution; every other arm runs synchronously.
 # PREDICTOR overrides the MLP checkpoint used by lease-mlp.
 # Override VLLM_FORK to use a separate checkout during migration.
 # Bootstrap a reference with fcfs-sync, then set BASELINE to its saved JSON.
@@ -33,7 +41,15 @@ fi
 [[ "$BASELINE" = /* ]] || BASELINE="$PROJECT_ROOT/$BASELINE"
 [[ "$OUT" = /* ]] || OUT="$PROJECT_ROOT/$OUT"
 CAP=2048
+# Smaller NUM_PROMPTS gives a quick check; compare only runs with matching values.
+NUM_PROMPTS="${NUM_PROMPTS:-200}"
+REQUEST_RATE="${REQUEST_RATE:-2}"
+# SEED picks the prompt sample and the Poisson arrival times; vary it to repeat a
+# comparison on different workloads. Use a separate OUT for each seed.
+SEED="${SEED:-42}"
 LEASE_ITERS="${LEASE_ITERS:-8}"
+PREEMPTION_CUTOFF="${PREEMPTION_CUTOFF:-0.8}"
+OVERRUN_GROWTH="${OVERRUN_GROWTH:-1.5}"
 ORACLE_SEED="${ORACLE_SEED:-6800}"
 ORACLE_FILE="$OUT/oracle-lengths.json"
 PREDICTOR="${PREDICTOR:-$PROJECT_ROOT/models/vicuna-length-predictor/mlp128.safetensors}"
@@ -43,8 +59,11 @@ PORT=8000
 if (($#)); then CONFIGS=("$@"); else CONFIGS=(fcfs-sync lease-100 lease-80 lease-50); fi
 for name in "${CONFIGS[@]}"; do
   case "$name" in
-    fcfs-sync|lease-100|lease-80|lease-50) ;;
-    lease-mlp)
+    fcfs-sync|fcfs-async|lease-100|lease-80|lease-50) ;;
+    lease-mlp|lease-mlp-aging|lease-mlp-early|lease-mlp-aging-early|\
+    lease-mlp-async|lease-mlp-aging-async|lease-mlp-early-async|lease-mlp-aging-early-async|\
+    lease-mlp-cutoff|lease-mlp-refresh|lease-mlp-refresh-cutoff|\
+    lease-mlp-cutoff-async|lease-mlp-refresh-async|lease-mlp-refresh-cutoff-async)
       [[ -f "$PREDICTOR" ]] || { echo "Missing predictor checkpoint: $PREDICTOR" >&2; exit 1; } ;;
     *) echo "unknown config $name" >&2; exit 1 ;;
   esac
@@ -96,17 +115,55 @@ PY
 mkdir -p "$OUT"
 sha256sum "$DATASET" > "$OUT/dataset.sha256"
 (cd "$VLLM_FORK" && git rev-parse HEAD && git status --short) > "$OUT/vllm-fork.txt"
-{ uv pip freeze 2>/dev/null || python -m pip freeze; } > "$OUT/environment.txt"
+{ uv pip freeze 2>/dev/null || python -m pip freeze 2>/dev/null ||
+  echo "package list unavailable (no uv or pip on PATH)"; } > "$OUT/environment.txt"
 nvidia-smi > "$OUT/nvidia-smi.txt"
 
 for name in "${CONFIGS[@]}"; do
-  case "$name" in
-    fcfs-sync) acc="" ;;
+  if [[ "${REPLAY_RESUME:-0}" = 1 && -f "$OUT/$name.json" ]] &&
+     python - "$OUT/$name.json" "$name" "$NUM_PROMPTS" "$REQUEST_RATE" "$SEED" \
+       "$(basename "$PREDICTOR")" <<'PY_RESUME'
+import json
+import sys
+try:
+    with open(sys.argv[1]) as file:
+        result = json.load(file)
+    complete = (
+        result["scheduler"] == sys.argv[2] and result["completed"] == int(sys.argv[3])
+        and result.get("failed", 0) == 0 and result["duration"] > 0
+        and result["request_rate"] == float(sys.argv[4]) and int(result["output_cap"]) == 2048
+        # Results saved before these fields existed used seed 42 and the default head.
+        and str(result.get("seed", "42")) == sys.argv[5]
+        and (not sys.argv[2].startswith("lease-mlp")
+             or result.get("predictor", "mlp128.safetensors") == sys.argv[6])
+    )
+except (OSError, ValueError, KeyError, TypeError):
+    complete = False
+sys.exit(not complete)
+PY_RESUME
+  then
+    echo "=== $name (completed result) ==="
+    continue
+  fi
+
+  acc=""
+  starvation_interval_ms=0
+  early_token_bonus=0
+  preemption_cutoff=null
+  overrun_growth=null
+  async_scheduling=0
+  [[ "$name" = *-async ]] && async_scheduling=1
+  case "${name%-async}" in
     lease-100) acc=1.0 ;;
     lease-80) acc=0.8 ;;
     lease-50) acc=0.5 ;;
-    lease-mlp) acc="" ;;
-    *) echo "unknown config $name" >&2; exit 1 ;;
+    lease-mlp-aging) starvation_interval_ms=10 ;;
+    lease-mlp-early) early_token_bonus=1000000 ;;
+    lease-mlp-aging-early) starvation_interval_ms=10; early_token_bonus=1000000 ;;
+    lease-mlp-cutoff) preemption_cutoff="$PREEMPTION_CUTOFF" ;;
+    lease-mlp-refresh) overrun_growth="$OVERRUN_GROWTH" ;;
+    lease-mlp-refresh-cutoff)
+      preemption_cutoff="$PREEMPTION_CUTOFF"; overrun_growth="$OVERRUN_GROWTH" ;;
   esac
   extra=()
   prediction_log="$OUT/$name.predictions.jsonl"
@@ -141,10 +198,12 @@ PY
       --scheduler-cls vllm.v1.core.sched.length_aware_scheduler.LengthAwareScheduler
       --additional-config "{\"length_aware_scheduler\":{\"lease_iterations\":$LEASE_ITERS,\"oracle_accuracy\":$acc,\"oracle_seed\":$ORACLE_SEED,\"oracle_length_file\":\"$ORACLE_FILE\",\"prediction_log_file\":\"$prediction_log\"}}"
     )
-  elif [[ "$name" = lease-mlp ]]; then
+  elif [[ "$name" = lease-mlp* ]]; then
+    scheduler_cls=LengthAwareScheduler
+    ((async_scheduling)) && scheduler_cls=AsyncLengthAwareScheduler
     extra=(
-      --scheduler-cls vllm.v1.core.sched.length_aware_scheduler.LengthAwareScheduler
-      --additional-config "{\"length_aware_scheduler\":{\"lease_iterations\":$LEASE_ITERS,\"predictor_checkpoint\":\"$PREDICTOR\",\"prediction_log_file\":\"$prediction_log\"}}"
+      --scheduler-cls "vllm.v1.core.sched.length_aware_scheduler.$scheduler_cls"
+      --additional-config "{\"length_aware_scheduler\":{\"lease_iterations\":$LEASE_ITERS,\"predictor_checkpoint\":\"$PREDICTOR\",\"starvation_interval_ms\":$starvation_interval_ms,\"early_token_bonus\":$early_token_bonus,\"preemption_cutoff\":$preemption_cutoff,\"overrun_growth\":$overrun_growth,\"prediction_log_file\":\"$prediction_log\"}}"
     )
   fi
 
@@ -163,7 +222,7 @@ PY
     --enable-prefix-caching \
     --scheduling-policy fcfs \
     --generation-config vllm \
-    --no-async-scheduling \
+    "$( ((async_scheduling)) && echo --async-scheduling || echo --no-async-scheduling)" \
     ${extra[@]+"${extra[@]}"} \
     > "$OUT/$name.server.log" 2>&1 &
   server_pid=$!
@@ -186,12 +245,16 @@ PY
     --dataset-path "$DATASET" \
     --skip-chat-template \
     --custom-output-len "$CAP" \
-    --num-prompts 200 --no-oversample --seed 42 \
-    --request-rate 2 --burstiness 1 --temperature 0 \
+    --num-prompts "$NUM_PROMPTS" --no-oversample --seed "$SEED" \
+    --request-rate "$REQUEST_RATE" --burstiness 1 --temperature 0 \
     --num-warmups 20 \
     --percentile-metrics ttft,tpot,itl,e2el \
     --metric-percentiles 50,95,99 \
     --metadata "output_cap=$CAP" "scheduler=$name" cache_protocol=fresh_server \
+      "lease_iterations=$LEASE_ITERS" "starvation_interval_ms=$starvation_interval_ms" \
+      "early_token_bonus=$early_token_bonus" "async_scheduling=$async_scheduling" \
+      "preemption_cutoff=$preemption_cutoff" "overrun_growth=$overrun_growth" \
+      "seed=$SEED" "predictor=$(basename "$PREDICTOR")" \
     --save-result --save-detailed \
     --result-dir "$OUT" --result-filename "$name.json" \
     2>&1 | tee "$OUT/$name.bench.log"
@@ -210,10 +273,16 @@ PY
   fi
 done
 
-runs=(); labels=()
+runs=(); labels=(); plot_flags=()
 if [[ -f "$BASELINE" ]]; then runs+=("$BASELINE"); labels+=(fcfs-reference); fi
-for name in fcfs-sync lease-mlp lease-100 lease-80 lease-50; do
+for name in fcfs-sync fcfs-async lease-mlp lease-mlp-async \
+    lease-mlp-aging lease-mlp-aging-async lease-mlp-early lease-mlp-early-async \
+    lease-mlp-aging-early lease-mlp-aging-early-async \
+    lease-mlp-cutoff lease-mlp-cutoff-async lease-mlp-refresh lease-mlp-refresh-async \
+    lease-mlp-refresh-cutoff lease-mlp-refresh-cutoff-async \
+    lease-100 lease-80 lease-50; do
   [[ "$OUT/$name.json" = "$BASELINE" ]] && continue
   [[ -f "$OUT/$name.json" ]] && runs+=("$OUT/$name.json") && labels+=("$name")
 done
-python scripts/plot_vllm_results.py "${runs[@]}" --labels "${labels[@]}" --output "$OUT/plots"
+if [[ "${REPLAY_SUMMARY_ONLY:-0}" = 1 ]]; then plot_flags+=(--summary-only); fi
+python scripts/plot_vllm_results.py "${runs[@]}" --labels "${labels[@]}" --output "$OUT/plots" ${plot_flags[@]+"${plot_flags[@]}"}

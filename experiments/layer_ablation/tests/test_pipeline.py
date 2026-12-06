@@ -288,3 +288,74 @@ def test_paired_bootstrap_resamples_complete_conversations():
     result = paired_interval(np.array([-5.0, -5.0, -5.0]), ["a", "a", "b"], draws=50)
     assert result["conversations"] == 2
     assert result["mae_delta"] == result["mae_delta_ci_low"] == result["mae_delta_ci_high"] == -5
+
+
+def test_raw_final_captures_the_block_output_before_rmsnorm(encoder):
+    raw = BoundaryEncoder(encoder.model, (4,), "cpu", raw_final=True)
+    jobs = [{"input_ids": [1, 3, 5, 7], "rows": [{"prompt_token_count": 3}]}]
+    unnormalized = raw(jobs)[4]
+    normalized = encoder(jobs)[4]
+    assert not np.allclose(unnormalized, normalized)
+    with torch.inference_mode():
+        renormalized = encoder.model.norm(torch.tensor(unnormalized, dtype=torch.float32))
+    np.testing.assert_allclose(renormalized.numpy(), normalized, rtol=1e-2, atol=1e-2)
+    raw.check_causality()
+
+
+def test_delta_sets_train_against_layer_20_and_require_raw_extraction(tmp_path, subset):
+    from experiments.layer_ablation.delta import FEATURE_SETS, run
+
+    torch.manual_seed(7)
+    config = LlamaConfig(
+        vocab_size=256,
+        hidden_size=16,
+        intermediate_size=8,
+        num_hidden_layers=40,
+        num_attention_heads=2,
+        num_key_value_heads=2,
+        max_position_embeddings=256,
+    )
+    config._attn_implementation = "sdpa"
+    model = LlamaModel(config)
+    main, raw = tmp_path / "features", tmp_path / "raw"
+    extract_features(
+        subset, main, (0, 10, 20, 30, 40), 2, BoundaryEncoder(model, (0, 10, 20, 30, 40), "cpu"), {}
+    )
+    extract_features(
+        subset,
+        raw,
+        (20, 40),
+        2,
+        BoundaryEncoder(model, (20, 40), "cpu", raw_final=True),
+        {},
+        raw_final=True,
+    )
+    raw_manifest, _ = load_features(raw)
+    main_manifest, _ = load_features(main)
+    assert raw_manifest["layers"]["40"]["convention"] == "post_block_residual"
+    np.testing.assert_array_equal(
+        feature_matrix(raw, raw_manifest, 20), feature_matrix(main, main_manifest, 20)
+    )
+    settings = dict(widths=(4,), seeds=(1,), device="cpu", epochs=2, patience=2, draws=20)
+    with pytest.raises(ValueError, match="need --raw-data"):
+        run(main, tmp_path / "no-raw", sets=["d40r_20"], **settings)
+    with pytest.raises(ValueError, match="raw-final"):
+        run(main, tmp_path / "not-raw", raw_data=main, **settings)
+
+    run(main, tmp_path / "main-only", **settings)
+    with (tmp_path / "main-only/summary.csv").open() as stream:
+        assert {row["features"] for row in csv.DictReader(stream)} == {
+            name for name, spec in FEATURE_SETS.items() if "raw" not in str(spec)
+        }
+
+    output = tmp_path / "delta"
+    run(main, output, raw_data=raw, **settings)
+    with (output / "summary.csv").open() as stream:
+        summary = list(csv.DictReader(stream))
+    assert {row["features"] for row in summary} == set(FEATURE_SETS)
+    assert len(summary) == 2 * len(FEATURE_SETS)
+    assert {row["dims"] for row in summary if row["features"].startswith("l20+")} == {"32"}
+    with (output / "paired_test_mae_vs_l20.csv").open() as stream:
+        paired = list(csv.DictReader(stream))
+    assert len(paired) == 2 * (len(FEATURE_SETS) - 1)
+    assert all(row["features"] != "l20" for row in paired)

@@ -93,7 +93,9 @@ def predict(features, device, head):
     return np.concatenate(outputs)
 
 
-def fit_mlp(train, validation, mean, scale, device):
+def fit_mlp(
+    train, validation, mean, scale, device, width=WIDTH, epochs=MAX_EPOCHS, patience=PATIENCE
+):
     features, lengths = train
     val_features, val_lengths = validation
     target_mean, target_scale = float(lengths.mean()), max(float(lengths.std()), 1e-6)
@@ -103,13 +105,13 @@ def fit_mlp(train, validation, mean, scale, device):
     torch.manual_seed(SEED)
     rng = np.random.default_rng(SEED)
     head = nn.Sequential(
-        nn.Linear(features.shape[1], WIDTH), nn.ReLU(), nn.Dropout(DROPOUT), nn.Linear(WIDTH, 1)
+        nn.Linear(features.shape[1], width), nn.ReLU(), nn.Dropout(DROPOUT), nn.Linear(width, 1)
     ).to(device)
     optimizer = torch.optim.AdamW(head.parameters(), lr=0.001, weight_decay=0.01)
     training_blocks = list(blocks(len(features), BLOCK_ROWS))
     history = []
     best = float("inf")
-    for epoch in range(1, MAX_EPOCHS + 1):
+    for epoch in range(1, epochs + 1):
         head.train()
         for index in rng.permutation(len(training_blocks)):
             rows = training_blocks[index]
@@ -137,14 +139,24 @@ def fit_mlp(train, validation, mean, scale, device):
                 head[3].weight.detach().cpu() * target_scale,
                 head[3].bias.detach().cpu() * target_scale + target_mean,
             )
-        elif epoch - best_epoch >= PATIENCE:
+        elif epoch - best_epoch >= patience:
             break
     return weights, best_epoch, history
 
 
-def save_head(path, tensors, train, validation, device):
+def save_head(path, tensors, train, validation, device, layer=None):
     first_weight, first_bias, final_weight, final_bias = tensors
     width, hidden_size = first_weight.shape
+    metadata = {
+        "contract_version": "1",
+        "hidden_size": str(hidden_size),
+        "mlp_hidden_size": str(width),
+        "dropout": str(DROPOUT),
+    }
+    if layer is not None:
+        # Serving accepts only contract 1, which means final RMSNorm input. An intermediate-layer
+        # head must be rejected there until the scheduler can supply that block's states.
+        metadata |= {"contract_version": "2", "hidden_layer": str(layer)}
     save_file(
         dict(
             zip(
@@ -154,12 +166,7 @@ def save_head(path, tensors, train, validation, device):
             )
         ),
         path,
-        metadata={
-            "contract_version": "1",
-            "hidden_size": str(hidden_size),
-            "mlp_hidden_size": str(width),
-            "dropout": str(DROPOUT),
-        },
+        metadata=metadata,
     )
     first_weight, first_bias, final_weight, final_bias = (tensor.to(device) for tensor in tensors)
 
@@ -179,7 +186,14 @@ def main():
     parser.add_argument("--data", required=True, type=Path)
     parser.add_argument("--output", required=True, type=Path)
     parser.add_argument("--device", choices=("cpu", "mps", "cuda"), default=None)
+    parser.add_argument("--width", type=int, default=WIDTH, help="MLP hidden width")
+    parser.add_argument("--epochs", type=int, default=MAX_EPOCHS, help="Maximum MLP epochs")
+    parser.add_argument(
+        "--patience", type=int, default=PATIENCE, help="Stop after this many epochs without gain"
+    )
     args = parser.parse_args()
+    if min(args.width, args.epochs, args.patience) < 1:
+        parser.error("--width, --epochs, and --patience must be positive")
     default_device = (
         "cuda"
         if torch.cuda.is_available()
@@ -199,6 +213,7 @@ def main():
         raise ValueError("Use a Vicuna NumPy export containing last_token")
     train = load_split(args.data, manifest, "train")
     validation = load_split(args.data, manifest, "validation")
+    layer = manifest.get("hidden_layer")
     args.output.mkdir(parents=True)
 
     weight, bias, mean, scale = fit_ridge(*train, device)
@@ -218,18 +233,25 @@ def main():
         "model_revision": manifest["model_revision"],
         "training_script_sha256": file_sha256(Path(__file__)),
         "seed": SEED,
+        "mlp_settings": {"width": args.width, "max_epochs": args.epochs, "patience": args.patience},
         "device": str(device),
+        "hidden_layer": layer,
+        "feature_convention": manifest.get("feature_convention"),
         "train_rows": len(train[1]),
         "validation_rows": len(validation[1]),
         "versions": {name: version(name) for name in ("numpy", "torch", "safetensors")},
-        "ridge": save_head(args.output / "ridge.safetensors", ridge, train, validation, device),
+        "ridge": save_head(
+            args.output / "ridge.safetensors", ridge, train, validation, device, layer
+        ),
     }
     write_json(args.output / "summary.json", results)
-    weights, epoch, history = fit_mlp(train, validation, mean, scale, device)
+    weights, epoch, history = fit_mlp(
+        train, validation, mean, scale, device, args.width, args.epochs, args.patience
+    )
     results["mlp"] = {
         "best_epoch": epoch,
         "history": history,
-        **save_head(args.output / "mlp.safetensors", weights, train, validation, device),
+        **save_head(args.output / "mlp.safetensors", weights, train, validation, device, layer),
     }
     write_json(args.output / "summary.json", results)
     print(json.dumps(results, indent=2))
