@@ -1500,14 +1500,14 @@ class Scheduler(SchedulerInterface):
                         for i in encoder_inputs_to_schedule
                     )
 
-                reserved_blocks = 0
+                reserved_blocks = self._decode_kv_admission_reserve(request)
                 if load_kv_async:
                     # An async load holds its blocks for the whole transfer with
                     # no forward progress and isn't preemptible here. Admit it
                     # only if it fits in (free - other in-flight reservations)
                     # plus its own spec decode step blocks, to avoid deadlock and
                     # predictable preemptions.
-                    reserved_blocks = (
+                    reserved_blocks += (
                         self._inflight_prefill_reserved_blocks()
                         + self._spec_decode_step_blocks
                     )
@@ -2965,6 +2965,10 @@ class Scheduler(SchedulerInterface):
         self.waiting.remove_requests(head)
         for request in reversed(reordered):
             self.waiting.prepend_request(request)
+
+    def _decode_kv_admission_reserve(self, request: Request) -> int:
+        """Additional blocks to leave free when admitting a waiting request."""
+        return 0
 
     def _next_waiting_queue(self, take_async_kv: bool) -> RequestQueue:
         """self.waiting or self.async_kv_waiting, whichever head goes first."""

@@ -6,7 +6,7 @@ import queue
 import signal
 import threading
 import time
-from collections import defaultdict, deque
+from collections import Counter, defaultdict, deque
 from collections.abc import Callable, Generator, Sequence, Sized
 from concurrent.futures import Future
 from contextlib import ExitStack, contextmanager
@@ -76,6 +76,7 @@ from vllm.v1.core.kv_cache_utils import (
 )
 from vllm.v1.core.sched.interface import PauseState, SchedulerInterface
 from vllm.v1.core.sched.output import SchedulerOutput
+from vllm.v1.core.sched.scheduler import Scheduler as FCFSScheduler
 from vllm.v1.core.single_type_kv_cache_manager import (
     FullAttentionManager,
     get_kv_cache_kind,
@@ -106,6 +107,7 @@ from vllm.v1.engine.utils import (
     get_physical_gpu_ids_for_local_dp_rank,
 )
 from vllm.v1.executor import Executor
+from vllm.v1.executor.uniproc_executor import UniProcExecutor
 from vllm.v1.fault_tolerance.engine_core_sentinel import (
     FT_UTILITY_METHOD,
     EngineCoreSentinel,
@@ -119,6 +121,8 @@ from vllm.v1.outputs import ModelRunnerOutput
 from vllm.v1.request import Request, RequestStatus
 from vllm.v1.serial_utils import MsgpackDecoder, MsgpackEncoder, bytestr
 from vllm.v1.structured_output import StructuredOutputManager
+from vllm.v1.worker.gpu.decode_step_groups import DecodeStepPolicy
+from vllm.v1.worker.gpu.greedy_decode_graph import InFlightDecodeGroup
 from vllm.version import __version__ as VLLM_VERSION
 
 logger = init_logger(__name__)
@@ -164,6 +168,10 @@ class EngineCore:
         self._weight_version = "default"
 
         # Setup Model.
+        self.decode_step_policy = DecodeStepPolicy.from_config(vllm_config)
+        self.decode_group_sizes: Counter[int] = Counter()
+        if self.decode_step_policy is not None and executor_class is not UniProcExecutor:
+            raise ValueError("Grouped decode requires the in-process GPU worker")
         self.model_executor = executor_class(vllm_config)
         self._pooler_config_logged = False
         if executor_fail_callback is not None:
@@ -211,6 +219,18 @@ class EngineCore:
             block_size=scheduler_block_size,
             hash_block_size=hash_block_size,
         )
+        if self.decode_step_policy is not None:
+            if (
+                type(self.scheduler) is not FCFSScheduler
+                or self.scheduler.defer_block_free
+                or self.scheduler.needs_kv_cache_zeroing
+                or len(kv_cache_config.kv_cache_groups) != 1
+                or not isinstance(
+                    self.scheduler.kv_cache_manager.coordinator.single_type_managers[0],
+                    FullAttentionManager,
+                )
+            ):
+                raise ValueError("Grouped decode requires FCFS and a single full-attention KV cache")
         self._initialize_effective_attention_block_size()
         self.use_spec_decode = vllm_config.speculative_config is not None
         self.check_for_draft_tokens = (
@@ -274,6 +294,15 @@ class EngineCore:
         self.step_fn = (
             self.step if self.batch_queue is None else self.step_with_batch_queue
         )
+        self._step_timer = None
+        if step_timing_path := os.environ.get("VLLM_STEP_TIMING_PATH"):
+            from vllm.v1.engine.step_timing import StepTimer
+
+            self._step_timer = StepTimer(self, step_timing_path)
+        if os.getenv("PREDBATCH_PROFILE_DECODE_STEPS") == "1":
+            from vllm.v1.engine.decode_step_profile import install_decode_step_profile
+
+            install_decode_step_profile(self)
         scheduler_config = vllm_config.scheduler_config
         self.async_scheduling = scheduler_config.async_scheduling
         self.prefill_schedule_interval = scheduler_config.prefill_schedule_interval
@@ -717,15 +746,27 @@ class EngineCore:
         # or finished and not yet removed from the batch.
         if not self.scheduler.has_requests():
             return {}, False
+        policy = self.decode_step_policy
+        if policy is not None:
+            policy.rank_for_schedule(self.scheduler)
         scheduler_output = self.scheduler.schedule(self._should_throttle_prefills())
         if scheduler_output.total_num_scheduled_tokens > 0:
             self.num_executed_steps += 1
+        if policy is not None:
+            scheduler_output.decode_step_group = policy.prepare(
+                self.scheduler, scheduler_output
+            )
+            policy.refresh_block_tables(self.scheduler, scheduler_output)
         future = self.model_executor.execute_model(scheduler_output, non_block=True)
         grammar_output = self.scheduler.get_grammar_bitmask(scheduler_output)
         with self.log_error_detail(scheduler_output):
             model_output = self._wait_for_output(future)
             if model_output is None:
                 model_output = self.model_executor.sample_tokens(grammar_output)
+            if isinstance(model_output, InFlightDecodeGroup):
+                return self._consume_decode_group(scheduler_output, model_output), True
+        if policy is not None:
+            policy.record_predictions(self.scheduler, model_output)
         iteration_details = self._untimed_iteration_details(scheduler_output)
 
         # Before processing the model output, process any aborts that happened
@@ -736,8 +777,77 @@ class EngineCore:
         )
         self._attach_iteration_details(engine_core_outputs, iteration_details)
         self._attach_weight_version(engine_core_outputs)
+        if policy is not None and scheduler_output.decode_step_group is not None:
+            policy.release_unused_kv(self.scheduler, model_output.req_ids)
 
         return engine_core_outputs, scheduler_output.total_num_scheduled_tokens > 0
+
+    def _consume_decode_group(
+        self, scheduled: SchedulerOutput, group: InFlightDecodeGroup
+    ) -> dict[int, EngineCoreOutputs]:
+        # Publish completed tokens while the GPU continues. Request admission and
+        # cancellation wait until the group can no longer write its KV blocks.
+        assert isinstance(self.scheduler, FCFSScheduler)
+        assert scheduled.decode_step_group is not None
+        decode_group = scheduled.decode_step_group
+        cap = decode_group.cap
+        policy = self.decode_step_policy
+        assert policy is not None
+        extended = policy.uses_extended_reservation
+        continuation = SchedulerOutput.make_empty()
+        continuation.num_scheduled_tokens = scheduled.num_scheduled_tokens
+        continuation.total_num_scheduled_tokens = scheduled.total_num_scheduled_tokens
+        iteration_details = self._untimed_iteration_details(scheduled)
+        output_queue = getattr(self, "output_queue", None)
+        buffered: dict[int, EngineCoreOutputs] = {}
+        steps = 0
+        while True:
+            done = group.finished.query()
+            for tokens in group.graph.read_steps(steps):
+                if steps:
+                    self.scheduler._update_after_schedule(continuation)
+                outputs = self.scheduler.update_from_output(
+                    scheduled if steps == 0 else continuation,
+                    ModelRunnerOutput(
+                        req_ids=group.req_ids,
+                        sampled_token_ids=[[token] for token in tokens],
+                    ),
+                )
+                self._attach_iteration_details(outputs, iteration_details)
+                self._attach_weight_version(outputs)
+                for client, output in outputs.items():
+                    if output_queue is not None:
+                        output_queue.put_nowait((client, output))
+                    else:
+                        if previous := buffered.get(client):
+                            output.outputs[:0] = previous.outputs
+                            if previous.finished_requests:
+                                output.finished_requests = (
+                                    (output.finished_requests or set())
+                                    | previous.finished_requests
+                                )
+                        buffered[client] = output
+                steps += 1
+                if extended:
+                    get_watch_dog().feed()
+            if done:
+                break
+            if steps == cap:
+                group.finished.synchronize()
+            else:
+                time.sleep(0.00002)
+
+        if not 1 <= steps <= cap:
+            raise RuntimeError(f"Grouped GPU decode completed {steps} steps with cap {cap}")
+        group.commit(steps)
+        self._process_aborts_queue()
+        policy.release_unused_kv(self.scheduler, group.req_ids)
+        if decode_group.kv_boundary and steps == cap:
+            policy.kv_boundaries += 1
+        self.decode_group_sizes[steps] += 1
+        if self.decode_group_sizes[steps] == 1:
+            logger.info("Grouped GPU decode completed %d step(s) with cap %d", steps, cap)
+        return buffered
 
     def _wait_for_new_request(self, batch_queue: deque) -> bool:
         """PP, with a free batch slot: wait on the oldest batch, but return True
@@ -912,6 +1022,21 @@ class EngineCore:
 
     def shutdown(self):
         logger.debug_once("[shutdown] EngineCore: tearing down local resources")
+        if (step_timer := getattr(self, "_step_timer", None)) is not None:
+            step_timer.close()
+        if self.decode_group_sizes:
+            logger.info("Grouped GPU decode step counts: %s", dict(sorted(self.decode_group_sizes.items())))
+        policy = self.decode_step_policy
+        if policy is not None and policy.is_adaptive:
+            logger.info("Decode experiment MLP predictions: %d", policy.predictions_collected)
+        if policy is not None and (
+            policy.uses_extended_reservation or policy.replacement != "fcfs"
+        ):
+            logger.info(
+                "Decode experiment policy preemptions: %d, KV boundary returns: %d",
+                policy.policy_preemptions,
+                policy.kv_boundaries,
+            )
         self.structured_output_manager.clear_backend()
         if self.model_executor:
             self.model_executor.shutdown()
