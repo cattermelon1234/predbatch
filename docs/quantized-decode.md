@@ -1,9 +1,9 @@
 # INT4 Vicuna grouped decode
 
-[Serving results](../runs/decode-step-awq-2026-12-02/summary.csv) ·
-[Throughput and latency](../runs/decode-step-awq-2026-12-02/throughput-vs-latency.png) ·
-[CPU and GPU timing](../runs/decode-step-awq-2026-12-02/cpu-worker-vs-gpu-idle.png) ·
-[Per-request JSON and logs](../runs/decode-step-awq-2026-12-02/)
+The recorded results are in `runs/decode-step-awq-2026-12-02/`: `summary.csv`,
+`throughput-vs-latency.png`, `cpu-worker-vs-gpu-idle.png`, and the per-request
+JSON and logs. `runs/` is not tracked by Git, so they are on the Lambda shared
+disk, not in a clone.
 
 ## Policies
 

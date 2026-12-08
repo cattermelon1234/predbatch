@@ -56,15 +56,20 @@ Detach with `Ctrl-b d`; reattach with `tmux attach -t lease`. Results go to
 `runs/lease-replay-any-turn/`. Add `lease-100 lease-50` for the full oracle
 curve.
 
+This is one seed. For the reported multi-seed comparison of the final scheduler,
+run `SEEDS="42 43 44" NUM_PROMPTS=200 bash scripts/run_final_compare.sh` in the
+same way; see the [README](../README.md#main-comparison-at-2-reqs).
+
 Compare scheduler runs only on the same GPU type. Each run records
 `nvidia-smi.txt` next to its results. If a new node has a different GPU, rerun
 `fcfs-sync` there instead of reusing an older reference.
 
 ## Run the priority variants
 
-Use the same any-turn test file as the committed replay. Check its hash from
-the repository root, then run the controls and all three variants in a new
-output directory:
+Use the same any-turn test file as the earlier replay in
+`runs/lease-replay-any-turn/` on the shared disk (`runs/` is not in Git). Check
+its hash from the repository root, then run the controls and all three variants
+in a new output directory:
 
 ```bash
 cd ~/ese6800/predbatch
@@ -118,20 +123,25 @@ arm names to `run_lease_sweep.sh`.
 
 ## Copy results to a laptop
 
-Look up the node's IP in the Lambda dashboard:
+`runs/` is not tracked by Git, so copy results directly. Look up the node's IP
+in the Lambda dashboard, then copy one experiment's folder (here the final
+comparison):
 
 ```bash
 rsync -az -e "ssh -i ~/.ssh/lambda_mac" \
-  ubuntu@<node-ip>:~/ese6800/predbatch/runs/lease-replay-any-turn/ \
-  runs/lease-replay-any-turn/
+  ubuntu@<node-ip>:~/ese6800/predbatch/runs/final-compare-n200/ \
+  runs/final-compare-n200/
 ```
+
+Replace the folder with `runs/natural-lengths/`, `runs/lease-replay-any-turn/`,
+or another output folder, or copy all of `runs/` (about 430 MB).
 
 ## Profile decode scheduling overhead
 
 After the A100 is free, run the synchronous FCFS baseline under Nsight Systems:
 
 ```bash
-cd ~/ese6800dataset/predbatch-serving
+cd ~/ese6800/predbatch
 bash scripts/run_decode_step_profile.sh
 ```
 

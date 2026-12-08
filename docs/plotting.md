@@ -1,6 +1,6 @@
 # Plot saved vLLM results
 
-Use the standalone `scripts/plot_vllm_results.py` script on the node or on a laptop with a copy of the result files. It does not load Vicuna, import vLLM, or send requests. Copy the updated script to your node before running it.
+Use the standalone `scripts/plot_vllm_results.py` script on the node or on a laptop with a copy of the result files. It does not load Vicuna, import vLLM, or send requests. On a laptop, copy the result files from the node first ([how](lambda-node.md#copy-results-to-a-laptop)).
 
 In the active Python environment:
 

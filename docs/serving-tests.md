@@ -78,6 +78,9 @@ bash serving_tests/run_natural_lease_mlp.sh random   # async lease-random contro
 On a machine without the dataset, `natural_lengths.py` and `slo_capacity.py`
 reuse the prompt selection saved in `runs/*/workloads/` (the same prompts),
 and the fp16 model is downloaded on first use (public repo, about 26 GB).
+`runs/` is not in Git, so the saved selection exists only where the runs were
+made, such as the Lambda shared disk; copy `runs/natural-lengths/workloads/`
+to reuse it elsewhere.
 
 ## Schedulers (every evaluation)
 
@@ -126,8 +129,13 @@ in the forced-length evaluations; use lease-oracle there, and lease-mlp in
 ## Prompts
 
 All evaluations use real held-out LMSYS prompts from the exported dataset
-(default `data/vicuna13b-test.jsonl`, the test split, which the predictor never
-trained on). Prompts are selected by `input_tokens`, seeded, and never reused:
+(default `data/vicuna13b-test.jsonl`, the first-turn test split, which the
+predictor never trained on). The current exporter and `setup_node.sh` write
+only the any-turn file, `data/vicuna13b-test-any-turn.jsonl`, so the reported
+natural-lengths runs can be repeated exactly only from their saved prompt
+selection in `runs/natural-lengths/workloads/`. On a fresh setup, pass
+`--dataset data/vicuna13b-test-any-turn.jsonl` and compare only runs made with
+the same file. Prompts are selected by `input_tokens`, seeded, and never reused:
 a repeated prompt would hit the prefix cache and skip its prefill. The same
 seed gives every scheduler and vLLM version the same prompts, lengths and
 arrival times.
@@ -178,8 +186,10 @@ EOS, capped at 2,048 tokens), Poisson arrivals at 0.5, 1, 1.5, 1.75, 2, 2.25,
 2.5 and 3 req/s (low-load points, dense around the knee near 2 req/s, one
 clearly overloaded point), 3 minutes of arrivals per rate (100 to 540
 requests). Past capacity the queue grows for as long as requests arrive, so
-overloaded latencies reflect the run length more than the scheduler; there is
-little to learn from going further. Plot latency against rate with one line
+overloaded latencies reflect the run length more than the scheduler. The
+lease-mlp runs (sync and async) added 3.5, 4 and 4.5 req/s (`--rates 3.5 4 4.5`)
+to find where the lease scheduler stops keeping up; FCFS stops at 3. Use
+`plot_curves.py --max-rate` to leave overloaded points out of the charts. Plot latency against rate with one line
 per scheduler; the rate where a line takes off is that scheduler's capacity.
 
 ```bash
@@ -368,11 +378,16 @@ evaluation variant and/or scheduler and tag, whichever differs), and writes to
 
 | Chart | Shows |
 |---|---|
-| `latency_vs_rate` | Normalized latency, E2E p99, TTFT p50/p99, TPOT p50, ITL p99 vs offered rate (vLLM style) |
+| `latency_vs_rate` | Normalized latency, E2E p50/p95/p99, TTFT p50/p99, TPOT p50, ITL p99 vs offered rate (vLLM style) |
+| `e2e_vs_rate`, `ttft_vs_rate`, `tpot_vs_rate` | p50/p95/p99 of one metric vs offered rate |
 | `throughput_vs_rate` | Achieved vs offered requests/s, and output tokens/s: where a system stops keeping up |
-| `latency_vs_throughput` | Median normalized latency vs achieved throughput (Orca style) |
+| `latency_vs_throughput` | Median normalized latency vs achieved throughput (Orca style), each line ending at its highest achieved throughput |
 | `slo_attainment` | Share of requests meeting both SLOs vs rate, with the goodput target line (DistServe style) |
 | `classes_vs_rate` | TTFT p99 and E2E p50 per request class, when the evaluation has classes |
+| `cdf_r<rate>` | Per-request CDFs of TTFT and E2E at one rate, with an inset on the slowest 10% |
+
+`--max-rate R` leaves out runs above R req/s, and `--cdf-rates R ...` limits the
+CDF charts to those rates (default: every rate).
 
 It also writes `curves.csv` (every plotted number) and prints **goodput** per
 series: the highest offered rate at which at least `--target` (default 90%) of

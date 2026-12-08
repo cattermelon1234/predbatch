@@ -3,12 +3,17 @@
 Experiments, training, and modified vLLM source live in one repository:
 
 ```text
-length_aware_scheduling/
+predbatch/
   scripts/             dataset, training, replay, and plotting entry points
+  serving_tests/       serving evaluations (latency vs rate, SLO goodput, case studies)
+  experiments/         layer ablation
+  paper/               paper sections and figure script
   configs/
   docs/
   models/              bundled predictor checkpoints
+  tests/               offline unit tests
   third_party/vllm/    complete modified vLLM source, imported with git subtree
+  data/, runs/         prompts and results, created locally and not tracked
 ```
 
 `third_party/vllm` contains ordinary tracked files. A normal clone includes them;

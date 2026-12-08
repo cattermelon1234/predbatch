@@ -63,35 +63,118 @@ With no arguments, the runner runs FCFS and the three oracle arms; include
 
 ## Serving evaluations
 
-[`serving_tests/`](serving_tests/) holds one script per evaluation. Headline:
-latency vs request rate and SLO goodput on realistic traffic. Case studies:
-output-length variation, starvation, prompt-length variation. Overhead:
-closed-batch step cost and scheduler time vs waiting-queue length. Each compares vLLM's FCFS scheduler
-with the length-aware lease scheduler (MLP or oracle predictions), on the fork
-or on stock vLLM. See [serving evaluations](docs/serving-tests.md).
+Two experiments compare the lease scheduler with vLLM's default FCFS scheduler,
+serving FP16 Vicuna-13B-v1.5 on one A100 with held-out LMSYS prompts, Poisson
+arrivals, natural output lengths, greedy decoding, and a 2,048-token output cap.
+
+### Set up the A100
+
+On a Lambda node with the shared `ese6800` filesystem, one script sets up
+everything: the `.venv` environment with the bundled vLLM fork, the test
+prompts, and the pinned model weights. It is safe to rerun on every new node.
 
 ```bash
-python serving_tests/output_lengths.py --sync --sched lease-oracle
+cd ~/ese6800/predbatch
+git pull --ff-only
+bash scripts/setup_node.sh
+source .venv/bin/activate
 ```
 
-See [INT4 grouped-decode experiments](docs/quantized-decode.md) for the nine-policy
-replay, timing profiles, and reproduction commands.
+The first run stops once for `hf auth login`, which needs
+[LMSYS-Chat-1M access](https://huggingface.co/datasets/lmsys/lmsys-chat-1m).
+See the [Lambda node guide](docs/lambda-node.md) for what the script does and how
+to copy results off the node. On any other A100, follow [GPU setup](docs/repository-layout.md)
+instead. Run long experiments inside `tmux`.
 
-## Plot benchmark results
+Compare schedulers only on the same GPU type: A100-PCIe and A100-SXM4 give
+different latencies. Each run saves its `nvidia-smi` output; keep each GPU's
+results in its own folder.
 
-Copy the updated standalone plot script to the node, then use the JSON saved by `--save-result --save-detailed`:
+### Main comparison at 2 req/s
+
+[`scripts/run_final_compare.sh`](scripts/run_final_compare.sh) runs every
+scheduler on the same prompts and arrival times, once per seed. The reported
+results use three seeds of 200 prompts:
 
 ```bash
-python -m pip install matplotlib==3.11.2
-python scripts/plot_vllm_results.py \
-  runs/vicuna-baseline/fcfs-any-turn-r2-s42-cap2048.json \
-  --output runs/vicuna-baseline/plots \
-  --server-log runs/vicuna-baseline/server.log
+SEEDS="42 43 44" NUM_PROMPTS=200 bash scripts/run_final_compare.sh
 ```
 
-This writes PNG/SVG latency plots, length/latency scatter plots, a request timeline, comparison plots, and CSV tables. The optional server log adds throughput, running/waiting counts, and cache metrics over time. No model inference is repeated. See [plotting instructions and metric definitions](docs/plotting.md).
+| Arm | Scheduler |
+| --- | --- |
+| `fcfs-sync` | vLLM FCFS, synchronous scheduling |
+| `fcfs-async` | vLLM FCFS with asynchronous scheduling (vLLM's default); the main baseline |
+| `lease-mlp` | Original lease scheduler: synchronous, final-layer head, no cutoff |
+| `lease-mlp-cutoff-async` | Lease scheduler: asynchronous, 8-step lease, 80% preemption cutoff, final-layer head |
+| `layer20/lease-mlp-cutoff-async` | The same with the [layer-20 head](docs/vicuna-predictor.md#intermediate-layer-head-layer-20) |
+| `layer20*/lease-mlp-refresh-cutoff-async` | Plus overrun refresh, growth 1.5 and 1.25 |
 
-The plotter reads the saved output cap from benchmark metadata. See [cap-hit measurements and offered-load sweeps](docs/workload-sweeps.md) for the next experiments after the pilot.
+Each arm takes about 6 minutes at 200 prompts. Results go to
+`runs/final-compare-n200/seed<N>/`, and a rerun skips finished arms. The script
+calls [`run_lease_replay.sh`](scripts/run_lease_replay.sh) for each arm; use
+that directly to run single arms.
+
+### Latency vs request rate
+
+[`natural_lengths.py`](serving_tests/natural_lengths.py) sweeps the offered rate
+(0.5 to 3 req/s by default, 3 minutes of arrivals per rate) to show where each
+scheduler's latency takes off. [`run_natural_lease_mlp.sh`](serving_tests/run_natural_lease_mlp.sh)
+runs the lease arms and redraws the charts:
+
+```bash
+python serving_tests/natural_lengths.py --sync --tokenizer-mode slow   # FCFS, synchronous
+bash serving_tests/run_natural_lease_mlp.sh                            # lease, synchronous
+bash serving_tests/run_natural_lease_mlp.sh async                      # FCFS and lease, asynchronous
+bash serving_tests/run_natural_lease_mlp.sh random                     # lease with shuffled predictions
+```
+
+The `random` control gives the lease scheduler predictions drawn from earlier
+requests, so it keeps the predictor's length distribution but loses per-request
+information. Add rates with `python natural_lengths.py --rates 3.5 4 4.5`.
+
+[Serving evaluations](docs/serving-tests.md) documents these options and the other
+evaluations in `serving_tests/`: SLO goodput, output-length, starvation, and
+prompt-length case studies, and scheduler-overhead microbenchmarks.
+[INT4 grouped-decode experiments](docs/quantized-decode.md) covers the
+quantized-decode replay and timing profiles. (Most microbenchmarks were not included in results.)
+
+## Benchmark results
+
+`runs/` is not tracked by Git. Results stay on the node until you
+[copy them off](docs/lambda-node.md#copy-results-to-a-laptop).
+
+At 2 req/s, over three seeds, the lease scheduler with the 80% cutoff compared
+with asynchronous FCFS as follows. Ranges are per-seed changes.
+
+| Metric | `lease-mlp-cutoff-async` | With the layer-20 head |
+| --- | --- | --- |
+| Mean TTFT | 3.62 s → 0.15 s | 3.62 s → 0.15 s |
+| Mean end-to-end latency | −14% (−3% to −22%) | −18% (−1% to −32%) |
+| Median end-to-end latency | −34% | −35% |
+| p95 / p99 end-to-end latency | +10% / +12% | +6% / +4%, mixed across seeds |
+| Output throughput | +2% | +1% |
+
+Short replies gain the most, and the longest replies pay: they yield to short
+ones and are sometimes preempted. See [`paper/end_to_end.tex`](paper/end_to_end.tex)
+for the full discussion.
+
+Reproduce the tables and figures from saved runs:
+
+| Output | Command |
+| --- | --- |
+| Cross-seed table: mean ± SD per arm, and per-seed change against both FCFS arms | `python scripts/aggregate_replays.py runs/final-compare-n200` |
+| Paper figures: latency CDFs and latency by reply length, in `paper/figures/` | `python paper/make_scheduler_figures.py` |
+| Served prediction accuracy (MAE, R², Spearman, share within 2×) | `python scripts/prediction_report.py <arm>.predictions.jsonl --result <arm>.json` |
+| Latency-vs-rate, TTFT, TPOT, throughput, SLO attainment, and per-rate CDF charts, plus `curves.csv` and goodput | `python serving_tests/plot_curves.py runs/natural-lengths` |
+
+`run_final_compare.sh` already saves the cross-seed table as `summary.txt`, and
+each lease arm saves its `<arm>.prediction-report.json`. Treat a change as real
+only if it has the same sign on every seed. `plot_curves.py --max-rate R` leaves
+out overloaded rates.
+
+To plot a single `vllm bench serve` result, use
+[`plot_vllm_results.py`](scripts/plot_vllm_results.py); see
+[plotting instructions and metric definitions](docs/plotting.md).
 
 ## Current scope
 
