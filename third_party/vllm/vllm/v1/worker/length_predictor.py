@@ -29,6 +29,9 @@ class LengthPredictorConfig:
     predictor_disabled: bool = False
     preemption_cutoff: float | None = None
     overrun_growth: float | None = None
+    # Control: replace each MLP prediction with one drawn from earlier predictions.
+    shuffle_predictions: bool = False
+    shuffle_seed: int = 0
 
     @classmethod
     def from_vllm_config(cls, config: "VllmConfig") -> "LengthPredictorConfig | None":
@@ -92,6 +95,12 @@ class LengthPredictorConfig:
                 raise ValueError(
                     "oracle_length_file requires oracle_accuracy and a local path"
                 )
+        if type(result.shuffle_predictions) is not bool:
+            raise ValueError("shuffle_predictions must be a boolean")
+        if type(result.shuffle_seed) is not int:
+            raise ValueError("shuffle_seed must be an integer")
+        if result.shuffle_predictions and result.predictor_checkpoint is None:
+            raise ValueError("shuffle_predictions requires predictor_checkpoint")
         if result.prediction_log_file is not None and (
             not isinstance(result.prediction_log_file, str)
             or not result.prediction_log_file

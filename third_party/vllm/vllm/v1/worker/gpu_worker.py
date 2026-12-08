@@ -115,6 +115,7 @@ from vllm.utils.torch_utils import set_random_seed, set_torch_threads_for_runtim
 from vllm.utils.vmm_driver import vmm_unavailable_reason
 from vllm.v1.attention.backends.utils import record_kv_cache_layout
 from vllm.v1.core.sched.output import GrammarOutput, SchedulerOutput
+from vllm.v1.worker.gpu.greedy_decode_graph import InFlightDecodeGroup
 from vllm.v1.kv_cache_interface import KVCacheConfig, KVCacheLayerConfig
 from vllm.v1.outputs import (
     AsyncModelRunnerOutput,
@@ -1516,7 +1517,7 @@ class Worker(WorkerBase):
     @start_iteration_timing
     def execute_model(
         self, scheduler_output: "SchedulerOutput"
-    ) -> ModelRunnerOutput | AsyncModelRunnerOutput | None:
+    ) -> ModelRunnerOutput | AsyncModelRunnerOutput | InFlightDecodeGroup | None:
         # Wait for the previous step's sends so this forward pass cannot
         # overwrite buffers they are still reading.
         if self._pp_send_work:
@@ -1552,7 +1553,8 @@ class Worker(WorkerBase):
             if self.model_runner.is_pooling_model and output is None:
                 output = self.model_runner.pool()
             if isinstance(
-                output, ModelRunnerOutput | AsyncModelRunnerOutput | NoneType
+                output,
+                ModelRunnerOutput | AsyncModelRunnerOutput | InFlightDecodeGroup | NoneType,
             ):
                 return output
 

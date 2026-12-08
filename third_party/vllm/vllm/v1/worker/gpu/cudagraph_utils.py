@@ -524,7 +524,12 @@ class CudaGraphManager:
                         assert desc not in self.graphs, (
                             f"Graph already captured for {desc}"
                         )
-                        graph = torch.cuda.CUDAGraph()
+                        options = self.vllm_config.additional_config
+                        keep_graph = (
+                            isinstance(options, dict)
+                            and options.get("decode_step_groups") is not None
+                        )
+                        graph = torch.cuda.CUDAGraph(keep_graph=keep_graph)
                         # Sync offloader's copy stream before capture.
                         # Ensure any pre-capture prefetches from offloader are complete.
                         get_offloader().sync_prev_onload()

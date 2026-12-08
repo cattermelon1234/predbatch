@@ -61,6 +61,22 @@ Set `VLLM_FORK` to use a separate compatible vLLM checkout.
 With no arguments, the runner runs FCFS and the three oracle arms; include
 `lease-mlp` explicitly to evaluate the trained predictor.
 
+## Serving evaluations
+
+[`serving_tests/`](serving_tests/) holds one script per evaluation. Headline:
+latency vs request rate and SLO goodput on realistic traffic. Case studies:
+output-length variation, starvation, prompt-length variation. Overhead:
+closed-batch step cost and scheduler time vs waiting-queue length. Each compares vLLM's FCFS scheduler
+with the length-aware lease scheduler (MLP or oracle predictions), on the fork
+or on stock vLLM. See [serving evaluations](docs/serving-tests.md).
+
+```bash
+python serving_tests/output_lengths.py --sync --sched lease-oracle
+```
+
+See [INT4 grouped-decode experiments](docs/quantized-decode.md) for the nine-policy
+replay, timing profiles, and reproduction commands.
+
 ## Plot benchmark results
 
 Copy the updated standalone plot script to the node, then use the JSON saved by `--save-result --save-detailed`:

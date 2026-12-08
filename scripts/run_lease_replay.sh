@@ -60,7 +60,8 @@ if (($#)); then CONFIGS=("$@"); else CONFIGS=(fcfs-sync lease-100 lease-80 lease
 for name in "${CONFIGS[@]}"; do
   case "$name" in
     fcfs-sync|fcfs-async|lease-100|lease-80|lease-50) ;;
-    lease-mlp|lease-mlp-aging|lease-mlp-early|lease-mlp-aging-early|\
+    lease-fcfs-2|lease-fcfs-4|lease-fcfs-8|lease-fcfs-16|lease-fcfs-32) ;;
+    lease-mlp|lease-mlp-aging|lease-mlp-early|lease-mlp-aging-early|lease-sjf-whole|lease-adaptive-*|\
     lease-mlp-async|lease-mlp-aging-async|lease-mlp-early-async|lease-mlp-aging-early-async|\
     lease-mlp-cutoff|lease-mlp-refresh|lease-mlp-refresh-cutoff|\
     lease-mlp-cutoff-async|lease-mlp-refresh-async|lease-mlp-refresh-cutoff-async)
@@ -151,6 +152,7 @@ PY_RESUME
   early_token_bonus=0
   preemption_cutoff=null
   overrun_growth=null
+  case_lease_iters="$LEASE_ITERS"
   async_scheduling=0
   [[ "$name" = *-async ]] && async_scheduling=1
   case "${name%-async}" in
@@ -197,6 +199,14 @@ PY
     extra=(
       --scheduler-cls vllm.v1.core.sched.length_aware_scheduler.LengthAwareScheduler
       --additional-config "{\"length_aware_scheduler\":{\"lease_iterations\":$LEASE_ITERS,\"oracle_accuracy\":$acc,\"oracle_seed\":$ORACLE_SEED,\"oracle_length_file\":\"$ORACLE_FILE\",\"prediction_log_file\":\"$prediction_log\"}}"
+    )
+  elif [[ "$name" = lease-fcfs-* || "$name" = lease-sjf-whole || "$name" = lease-adaptive-* ]]; then
+    case_lease_iters=0
+    if [[ "$name" = lease-fcfs-* ]]; then case_lease_iters="${name##*-}"; fi
+    case_config=$(python scripts/lease_sweep.py "$name" "$PREDICTOR" "$prediction_log")
+    extra=(
+      --scheduler-cls vllm.v1.core.sched.lease_sweep_scheduler.LeaseSweepScheduler
+      --additional-config "$case_config"
     )
   elif [[ "$name" = lease-mlp* ]]; then
     scheduler_cls=LengthAwareScheduler
@@ -251,7 +261,7 @@ PY
     --percentile-metrics ttft,tpot,itl,e2el \
     --metric-percentiles 50,95,99 \
     --metadata "output_cap=$CAP" "scheduler=$name" cache_protocol=fresh_server \
-      "lease_iterations=$LEASE_ITERS" "starvation_interval_ms=$starvation_interval_ms" \
+      "lease_iterations=$case_lease_iters" "starvation_interval_ms=$starvation_interval_ms" \
       "early_token_bonus=$early_token_bonus" "async_scheduling=$async_scheduling" \
       "preemption_cutoff=$preemption_cutoff" "overrun_growth=$overrun_growth" \
       "seed=$SEED" "predictor=$(basename "$PREDICTOR")" \
@@ -273,14 +283,15 @@ PY
   fi
 done
 
-runs=(); labels=(); plot_flags=()
+runs=(); labels=(); sweep_cases=(); plot_flags=()
 if [[ -f "$BASELINE" ]]; then runs+=("$BASELINE"); labels+=(fcfs-reference); fi
+while IFS= read -r arm; do sweep_cases+=("$arm"); done < <(python scripts/lease_sweep.py)
 for name in fcfs-sync fcfs-async lease-mlp lease-mlp-async \
     lease-mlp-aging lease-mlp-aging-async lease-mlp-early lease-mlp-early-async \
     lease-mlp-aging-early lease-mlp-aging-early-async \
     lease-mlp-cutoff lease-mlp-cutoff-async lease-mlp-refresh lease-mlp-refresh-async \
     lease-mlp-refresh-cutoff lease-mlp-refresh-cutoff-async \
-    lease-100 lease-80 lease-50; do
+    lease-100 lease-80 lease-50 "${sweep_cases[@]}"; do
   [[ "$OUT/$name.json" = "$BASELINE" ]] && continue
   [[ -f "$OUT/$name.json" ]] && runs+=("$OUT/$name.json") && labels+=("$name")
 done
