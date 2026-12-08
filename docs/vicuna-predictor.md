@@ -45,12 +45,11 @@ only or 422 GiB for all five features, plus space for weights and the source cac
 
 ## Fit and score the two heads
 
-On the training machine, activate a Python environment with PyTorch, NumPy,
-and safetensors installed. Include `last_token` when selecting features for
+On the training machine, activate the extraction environment above, which includes
+PyTorch, NumPy, and safetensors. Include `last_token` when selecting features for
 training. The trainer also accepts the existing `last-token-export-v1` dataset.
 
 ```bash
-python -m pip install torch numpy safetensors
 python -m scripts.train_vicuna_full \
   --data data/vicuna-last-token --output runs/vicuna-heads
 ```
@@ -72,11 +71,17 @@ use a small batch size:
 ```bash
 python -m scripts.build_vicuna_dataset extract --layer 20 --batch-size 4 \
   --input data/vicuna-prepared --output data/vicuna-layer20
-python -m scripts.train_vicuna_full --data data/vicuna-layer20 --output runs/vicuna-heads-layer20
+python -m scripts.train_vicuna_full \
+  --data data/vicuna-layer20 --output runs/vicuna-heads-layer20 \
+  --width 128 --epochs 50 --patience 5
 ```
 
-The trainer defaults match the bundled head (width 128, at most 12 epochs, patience 3). Use
-`--width`, `--epochs`, and `--patience` to train longer or wider; `summary.json` records them.
+The trainer defaults match the final-layer reference (width 128, at most 12 epochs,
+patience 3). The layer-20 command above uses the bundled layer-20 head's settings:
+width 128, at most 50 epochs, patience 5. `summary.json` records these options and
+the selected epoch. See the [checkpoint notes](../models/vicuna-length-predictor/README.md)
+for the recorded validation scores; they are reference measurements, not guaranteed
+identical scores from every device or environment.
 
 To score the existing final-layer head on the same rows, extract its features for the
 validation split only. Training conversations are skipped without a forward pass:
@@ -98,10 +103,19 @@ MAE difference with a bootstrap that resamples whole conversations. Both heads c
 epoch on validation, so both validation scores are optimistic.
 
 An intermediate-layer head is saved with `contract_version` 2 and a `hidden_layer` value.
-The serving fork accepts only contract 1, so it will reject this head until the scheduler
-can supply block-20 states.
+The bundled serving fork supports both contract 1 (final RMSNorm state) and contract 2
+(raw residual state after the specified block). It supplies intermediate states during
+prefill and loads the bundled layer-20 head directly:
+
+```bash
+PREDICTOR=models/vicuna-length-predictor/layer20-mlp128.safetensors \
+  bash scripts/run_lease_replay.sh fcfs-sync lease-mlp
+```
+
+Run this in the [fork serving environment](repository-layout.md), separately from the
+vLLM 0.20.2 extraction environment. Use a fresh `OUT` directory when comparing heads.
 
 Use `ridge.safetensors` or `mlp.safetensors` as `predictor_checkpoint` in the
-[vLLM fork's length-aware scheduler](https://github.com/cattermelon1234/vllm/blob/5389e7bfcdef21f26ab2169303f197b093fd281a/docs/features/length_aware_scheduling.md#trained-predictor).
+[bundled vLLM fork's length-aware scheduler](../third_party/vllm/docs/features/length_aware_scheduling.md#trained-predictor).
 Normalization is folded into the exported weights. Keep prompts, features,
 and new training outputs outside Git.

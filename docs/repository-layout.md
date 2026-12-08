@@ -1,136 +1,125 @@
-# Repository layout and migration
+# Repository layout and GPU setup
 
-Keep experiments, training, and modified vLLM source in one repository:
+Experiments, training, and modified vLLM source live in one repository:
 
 ```text
 length_aware_scheduling/
   scripts/             dataset, training, replay, and plotting entry points
   configs/
   docs/
-  models/              bundled predictor checkpoint
+  models/              bundled predictor checkpoints
   third_party/vllm/    complete modified vLLM source, imported with git subtree
 ```
 
 `third_party/vllm` contains ordinary tracked files. A normal clone includes them;
-there is no nested Git repository or submodule to initialize. Commit future
-engine and experiment changes in this repository. Keep vLLM's license and notices
-in the imported tree.
+there is no nested Git repository or submodule to initialize. The subtree import
+has already happened. Keep vLLM's license and notices in the imported tree.
 
-## Import the existing fork once
+## Install the fork on a GPU node
 
-The existing checkout is `~/Documents/vllm`, and its implementation branch is
-`predbatch`. Commit any intended changes in that checkout before importing;
-subtree imports committed source only. The original checkout is left intact.
-
-Run these commands from this repository after reviewing the script changes:
-
-```bash
-cd ~/Documents/length_aware_scheduling
-git -C "$HOME/Documents/vllm" status --short
-git -C "$HOME/Documents/vllm" log -1 --oneline predbatch
-
-git add scripts/run_lease_replay.sh README.md docs/repository-layout.md pyproject.toml
-git commit -m "Use bundled vLLM source for scheduler replay"
-
-git subtree add --prefix=third_party/vllm "$HOME/Documents/vllm" predbatch --squash
-git status --short
-git push origin main
-```
-
-`git subtree add` makes its own import commit and requires no pending tracked
-changes in the destination repository. `--squash` imports a snapshot rather than
-all upstream history. The source branch's commit is recorded in the import commit.
-Untracked research artifacts such as `ESE6800/` are not included by the explicit
-`git add` command above.
-
-## Run on the GPU
-
-Pull this repository on the GPU node and activate the environment used for your
-modified vLLM. Reinstall vLLM from `third_party/vllm` using the same source-build
-or compatible-wheel procedure used for the old fork. An editable installation
-pointing to the old checkout continues to load that old checkout until replaced.
-
-Because a subtree has no separate `.git` directory, vLLM's build cannot assume
-its original Git history is present. This fork supports `VLLM_VERSION_OVERRIDE`
-for explicit build versioning. If using precompiled extensions, also specify the
-same compatible wheel via `VLLM_PRECOMPILED_WHEEL_LOCATION` (or its published
-upstream commit via `VLLM_PRECOMPILED_WHEEL_COMMIT`); automatic upstream merge-base
-detection is not reliable from the squashed project history. Follow the imported
-`third_party/vllm/docs/getting_started/installation/gpu.cuda.inc.md` for the build
-procedure. Do not select an unrelated latest wheel for the imported source.
-
-Check the active installation from the project root:
+Run from this repository's root on Linux x86-64 with Python 3.12 and an A100.
+The runtime lock uses CUDA 13.2 wheels; the NVIDIA driver must support them.
+Use a separate environment from the stock baseline and vLLM 0.20.2 extraction
+environments. Install `uv` using its [installation guide](https://docs.astral.sh/uv/getting-started/installation/)
+if it is not already available.
 
 ```bash
-python -c 'import vllm; print(vllm.__file__)'
+uv venv --python 3.12 .venv-fork
+source .venv-fork/bin/activate
+uv pip install -r requirements-vllm-fork.txt
+
+VLLM_VERSION_OVERRIDE=0.0.0+predbatch \
+VLLM_USE_PRECOMPILED=1 \
+VLLM_PRECOMPILED_WHEEL_COMMIT=87d2ad0e7e80d84105cc927efe0e1af77fd1c70c \
+VLLM_PRECOMPILED_WHEEL_VARIANT=cu132 \
+  uv pip install --no-deps --build-constraint requirements-vllm-build.txt \
+    --extra-index-url https://download.pytorch.org/whl/cu132 \
+    --index-strategy unsafe-best-match \
+    -e ./third_party/vllm
+uv pip check
+
+python - <<'PY'
+from pathlib import Path
+import vllm
+from vllm.v1.worker.length_predictor import LengthPredictor
+
+package = Path(vllm.__file__).resolve().parent
+assert package == (Path.cwd() / "third_party/vllm/vllm").resolve(), package
+assert list(package.glob("_C*.so")), "Compiled vLLM kernels are missing"
+print("vLLM source:", package)
+PY
 ```
 
-For an editable installation, this should point inside
-`third_party/vllm/vllm`. Once installed, run:
+The version override and explicit wheel commit avoid Git history detection in
+the squashed subtree. The CUDA variant is fixed rather than selected from the
+current driver. Runtime dependencies are installed from their lock before the
+editable engine, and the build constraint pins its isolated build dependencies.
+`uv pip check` checks the installed engine's declared runtime requirements.
+For source builds or a deliberate CUDA upgrade, follow the
+[bundled CUDA installation guide](../third_party/vllm/docs/getting_started/installation/gpu.cuda.inc.md)
+and regenerate the relevant locks. Do not substitute an unrelated latest wheel.
+
+On the shared Lambda filesystem, [node setup](lambda-node.md) uses the same locks
+and wheel commit through `bash scripts/setup_node.sh`, with `.venv` as its
+environment directory.
+
+## Prepare the workload, model, and reference
+
+The replay needs the English any-turn test JSONL and its `.jsonl.meta.json`
+sidecar, plus pinned Vicuna weights. In the activated fork environment, follow
+the [export and model download steps](vicuna-vllm.md#export-fixed-prompts).
+Skip that guide's stock installation and manual server startup; the replay
+runner starts a fresh server for each configuration. Authenticate with Hugging
+Face and accept the LMSYS access conditions before exporting.
+
+Create the directories used by the download commands first:
 
 ```bash
-bash scripts/run_lease_replay.sh
-# Or run one configuration:
-bash scripts/run_lease_replay.sh lease-80
+mkdir -p data runs/vicuna-baseline
 ```
 
-The script defaults to the bundled source, validates the scheduler and replay
-helper paths, and resolves data and outputs relative to this project's root.
-It adds the selected fork to `PYTHONPATH` and runs the vLLM CLI through the active
-Python interpreter. Compiled libraries must still be installed in that environment.
-Existing workload, baseline, and model artifacts are still needed. They are not
-moved or downloaded by the import. During migration, the old checkout also works:
+Downloaded inputs and generated results are ignored by Git and are absent from
+a fresh clone. Export the JSONL and metadata together; do not substitute an earlier
+first-turn workload or create metadata by hand. The model download step writes
+`runs/vicuna-baseline/model-path.txt`, which the runner reads.
+
+Create an FCFS reference and compare the trained predictor and an oracle arm:
 
 ```bash
-VLLM_FORK="$HOME/Documents/vllm" bash scripts/run_lease_replay.sh
+bash scripts/run_lease_replay.sh fcfs-sync lease-mlp lease-80
 ```
 
-### Prepare a missing any-turn workload and reference
-
-The replay needs both the exported JSONL and its `.jsonl.meta.json` sidecar.
-Export them together using `docs/vicuna-vllm.md`; do not create metadata by hand
-or substitute an earlier first-turn workload. `DATASET`, `BASELINE`, and `OUT`
-can point to existing artifacts or a separate experiment directory. Relative
-paths resolve from the project root, and absolute paths are supported.
-
-If the English any-turn reference does not exist yet, create one with the same
-fork before running an oracle replay:
+With no arguments, the runner runs `fcfs-sync lease-100 lease-80 lease-50`.
+It can generate its own FCFS reference before the oracle arms. For an explicit
+reference in a new experiment directory:
 
 ```bash
-bash scripts/run_lease_replay.sh fcfs-sync
-BASELINE=runs/lease-replay-any-turn/fcfs-sync.json bash scripts/run_lease_replay.sh lease-80
+OUT=runs/my-replay bash scripts/run_lease_replay.sh fcfs-sync
+OUT=runs/my-replay BASELINE=runs/my-replay/fcfs-sync.json \
+  bash scripts/run_lease_replay.sh lease-mlp lease-80
 ```
 
-An FCFS-only run does not need an earlier baseline or oracle lookup. With no
-explicit `BASELINE`, the runner uses the documented reference under
-`runs/vicuna-baseline` when it exists, otherwise `OUT/fcfs-sync.json`. The default
-all-configuration run can therefore generate its FCFS reference before its lease
-runs. A reused oracle lookup must match both the dataset and the reference.
+Without an explicit `BASELINE`, the runner uses the reference under
+`runs/vicuna-baseline` when it exists, otherwise `OUT/fcfs-sync.json`. Use a
+reference produced by the same fork, hardware, and workload settings. A reused
+oracle lookup must match both the dataset and the reference.
 
-If `import vllm; print(vllm.__file__)` prints `None`, it has not confirmed an
-import of the expected package. In an activated environment, check explicitly:
+`DATASET`, `BASELINE`, and `OUT` accept absolute paths or paths relative to the
+repository root. `MODEL_DIR` can point to the pinned model snapshot instead of
+using `model-path.txt`. `VLLM_FORK` can select another compatible source checkout;
+install that checkout's matching compiled libraries in the active environment.
+The runner adds the selected fork to `PYTHONPATH` and verifies the import path.
 
-```bash
-export PYTHONPATH="$PWD/third_party/vllm${PYTHONPATH:+:$PYTHONPATH}"
-python -c 'import vllm; print(vllm.__file__); from vllm.v1.worker.length_predictor import LengthPredictor'
-```
-
-The file should be `third_party/vllm/vllm/__init__.py`. The runner applies this
-source path itself, but import or missing-library errors still require repairing
-the installed environment before serving.
-
-Run provenance in `vllm-fork.txt` records the containing repository's commit and
-working-tree status. After import, that is the project commit, covering both
-engine source and experiment code. Root Ruff checks exclude `third_party/vllm`;
-run engine-specific checks from the imported directory.
+Run provenance in `vllm-fork.txt` records the project commit and working-tree
+status, covering both engine and experiment code. Environment and GPU details
+are recorded beside the results. Retain the workload metadata and checkpoints
+as well as the result JSONs. Root Ruff checks exclude `third_party/vllm`; run
+engine-specific checks from the imported directory.
 
 ## Later upstream updates
 
-Updates are deliberate imports, resolved and tested like other merges:
-
-```bash
-git subtree pull --prefix=third_party/vllm https://github.com/vllm-project/vllm.git main --squash
-```
-
-For reproducible upgrades, replace `main` with a reviewed release tag. The old
-personal fork does not need routine updates once this repository is authoritative.
+Commit future engine and experiment changes in this repository. Upstream updates
+are deliberate subtree imports, resolved and tested like other merges. Choose a
+reviewed release tag or commit, update the compatible wheel and dependency locks,
+then rerun the GPU comparison before adopting the upgrade. No original personal
+fork checkout is needed for normal installation or development.

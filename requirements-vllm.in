@@ -1,0 +1,5 @@
+# Stock baseline: Python 3.12, Linux x86-64, CUDA 13.2.
+-r requirements-vllm-common.in
+vllm==0.34.0
+torch==2.14.0+cu132
+transformers==5.22.2

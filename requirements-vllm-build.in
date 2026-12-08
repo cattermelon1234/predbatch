@@ -1,0 +1,3 @@
+# Isolated build dependencies for the bundled CUDA fork.
+-r third_party/vllm/requirements/build/cuda.txt
+torch==2.14.0+cu132

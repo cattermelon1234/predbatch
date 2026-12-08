@@ -13,12 +13,19 @@ Use a fresh environment so the serving engine's PyTorch/Transformers dependencie
 ```bash
 python3.12 -m venv .venv-vllm
 source .venv-vllm/bin/activate
-python -m pip install vllm datasets fschat sentencepiece pandas
+python -m pip install -r requirements-vllm.txt
+python -m pip check
 
 mkdir -p data runs/vicuna-baseline
 nvidia-smi > runs/vicuna-baseline/nvidia-smi.txt
 python -m pip freeze > runs/vicuna-baseline/environment.txt
 ```
+
+`requirements-vllm.txt` pins the stock baseline's runtime dependencies for Python
+3.12 on Linux x86-64, including vLLM 0.34.0 and CUDA 13.2 PyTorch wheels. It requires
+a compatible NVIDIA driver. Use the [fork setup](repository-layout.md) in a separate
+environment for scheduler comparisons, including the FCFS reference. The extraction
+environment in the predictor guide is separate again: it uses vLLM 0.20.2.
 
 Accept the access conditions on [LMSYS-Chat-1M](https://huggingface.co/datasets/lmsys/lmsys-chat-1m), then authenticate:
 
@@ -174,7 +181,12 @@ vllm bench serve \
   --result-filename fcfs-any-turn-r2-s42-cap2048.json
 ```
 
-For a client lacking one of these flags, inspect `vllm bench serve --help` and pin a supported version; do not silently change behavior across scheduler comparisons. The [Python benchmark documentation](https://docs.vllm.ai/en/stable/benchmarking/cli/) describes custom JSONL inputs and skipping template application; [CLI arguments](https://docs.vllm.ai/en/stable/cli/bench/serve/) describe arrival generation, percentiles, warmups, and detailed output.
+These commands target the pinned client. If a flag is missing, check the active
+environment and `vllm bench serve --help` before proceeding. The
+[Python benchmark documentation](https://docs.vllm.ai/en/v0.34.0/benchmarking/cli/)
+describes custom JSONL inputs and skipping template application;
+[CLI arguments](https://docs.vllm.ai/en/v0.34.0/cli/bench/serve/) describe arrival
+generation, percentiles, warmups, and detailed output.
 
 What this measures:
 

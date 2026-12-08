@@ -1,0 +1,56 @@
+% Remaining-length prediction section. Needs \usepackage{graphicx} and the figure
+% figures/layer-ablation-paper.pdf. BibTeX entries are at the end of this file.
+
+\section{Remaining-Length Prediction}
+\label{sec:length-prediction}
+
+At the end of prefill, a small head reads one hidden state of the serving model
+at the last prompt token and predicts the reply's total length $\hat{y}$. The
+scheduler uses the remaining length $\max(1, \lceil\hat{y}\rceil - g_t)$, where
+$g_t$ is the number of tokens generated so far.
+
+\paragraph{Data.} We use English \texttt{vicuna-13b} conversations from
+LMSYS-Chat-1M~\cite{zheng2024lmsys}. Each answered turn is one example: the
+conversation prefix through the assistant marker is the input, and the recorded
+reply's token count is the label. Conversations are split 80/10/10 into train,
+validation, and test by a hash of the opening prompt, giving 581{,}333 training
+and 68{,}871 validation examples; the test split is reserved for serving.
+
+\paragraph{Which layer?} We trained Ridge and MLP heads on the hidden state after
+layers 0, 10, 20, 30, and 40 of Vicuna-13B-v1.5 (Figure~\ref{fig:layer-ablation}).
+Layer 20 predicts best for every head. Layer 0 carries no information because
+every input ends with the same token. We hypothesize that middle layers have
+gathered the properties of the request that set the reply's length, while the
+final layers specialize in predicting the next token and discard some of
+them~\cite{skean2025layer}. The final normalization is not the cause: the
+un-normalized output of block 40 predicts no better. TRAIL similarly uses an
+intermediate layer~\cite{shahout2025trail}. On the full data, a layer-20
+MLP reaches a validation $R^2$ of 0.712 (MAE 68.2 tokens), versus 0.690 (70.1)
+for the final layer.
+
+\begin{figure*}[t]
+  \centering
+  \includegraphics[width=\textwidth]{figures/layer-ablation-paper.pdf}
+  \caption{Length prediction by layer (0 = embeddings, 40 = after the final
+  RMSNorm) on a 2{,}000-conversation subset. Error bars: standard deviation
+  over three seeds. Dashed: prompt length only.}
+  \label{fig:layer-ablation}
+\end{figure*}
+
+% --- BibTeX entries: copy into your .bib file ---------------------------------
+% @inproceedings{zheng2024lmsys,
+%   title={{LMSYS-Chat-1M}: A Large-Scale Real-World {LLM} Conversation Dataset},
+%   author={Zheng, Lianmin and Chiang, Wei-Lin and Sheng, Ying and Li, Tianle and
+%     Zhuang, Siyuan and Wu, Zhanghao and Zhuang, Yonghao and Li, Zhuohan and
+%     Lin, Zi and Xing, Eric P. and Gonzalez, Joseph E. and Stoica, Ion and Zhang, Hao},
+%   booktitle={ICLR}, year={2024}}
+% @inproceedings{shahout2025trail,
+%   title={Don't Stop Me Now: Embedding Based Scheduling for {LLMs}},
+%   author={Shahout, Rana and Malach, Eran and Liu, Chunwei and Jiang, Weifan and
+%     Yu, Minlan and Mitzenmacher, Michael},
+%   booktitle={ICLR}, year={2025}}
+% @inproceedings{skean2025layer,
+%   title={Layer by Layer: Uncovering Hidden Representations in Language Models},
+%   author={Skean, Oscar and Arefin, Md Rifat and Zhao, Dan and Patel, Niket and
+%     Naghiyev, Jalal and LeCun, Yann and Shwartz-Ziv, Ravid},
+%   booktitle={ICML}, year={2025}}

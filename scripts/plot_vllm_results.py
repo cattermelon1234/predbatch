@@ -29,6 +29,7 @@ SERVER_METRICS = re.compile(
     rf"Engine\s+(?P<engine>\d+):\s*Avg prompt throughput:\s*(?P<prompt>{NUMBER})\s*tokens/s,\s*"
     rf"Avg generation throughput:\s*(?P<generation>{NUMBER})\s*tokens/s,\s*"
     rf"Running:\s*(?P<running>\d+)\s*reqs,\s*Waiting:\s*(?P<waiting>\d+)\s*reqs,\s*"
+    r"(?:Finished:\s*\d+\s*reqs,\s*)?"
     rf"GPU KV cache usage:\s*(?P<kv>{NUMBER})%"
 )
 

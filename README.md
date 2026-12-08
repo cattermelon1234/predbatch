@@ -18,7 +18,8 @@ On your Linux node, from this directory:
 ```bash
 python3.12 -m venv .venv-vllm
 source .venv-vllm/bin/activate
-python -m pip install vllm datasets fschat sentencepiece pandas
+python -m pip install -r requirements-vllm.txt
+python -m pip check
 hf auth login
 
 python scripts/export_vicuna_lmsys.py \
@@ -28,6 +29,10 @@ python scripts/export_vicuna_lmsys.py \
 ```
 
 Accept the [LMSYS dataset access conditions](https://huggingface.co/datasets/lmsys/lmsys-chat-1m) before exporting.
+
+The serving lock targets Python 3.12 on Linux x86-64 with CUDA 13.2 wheels.
+Use a driver compatible with those wheels. Model and dataset revisions are pinned
+by the exporter; keep the resulting JSONL and metadata for subsequent comparisons.
 
 The exporter is **standalone**. You can copy just `scripts/export_vicuna_lmsys.py` to another machine; no local package installation or `PYTHONPATH` setting is required.
 
@@ -44,23 +49,24 @@ Use [the predictor guide](docs/vicuna-predictor.md) to build last-token features
 ## vLLM source and scheduler replay
 
 The replay runner defaults to the modified vLLM source at `third_party/vllm`.
-See [repository layout and migration](docs/repository-layout.md) for the one-time
-import from the existing fork and GPU setup. Install that source in your GPU
-environment, then run:
+The fork is already included in a normal clone. Follow [GPU setup](docs/repository-layout.md)
+to install it in a separate environment and prepare the workload and model, then run:
 
 ```bash
-bash scripts/run_lease_replay.sh
+bash scripts/run_lease_replay.sh fcfs-sync lease-mlp lease-80
 ```
 
 The runner resolves workloads and output paths from this repository's root.
-Set `VLLM_FORK` to use a separate vLLM checkout during migration.
+Set `VLLM_FORK` to use a separate compatible vLLM checkout.
+With no arguments, the runner runs FCFS and the three oracle arms; include
+`lease-mlp` explicitly to evaluate the trained predictor.
 
 ## Plot benchmark results
 
 Copy the updated standalone plot script to the node, then use the JSON saved by `--save-result --save-detailed`:
 
 ```bash
-python -m pip install matplotlib
+python -m pip install matplotlib==3.11.2
 python scripts/plot_vllm_results.py \
   runs/vicuna-baseline/fcfs-any-turn-r2-s42-cap2048.json \
   --output runs/vicuna-baseline/plots \

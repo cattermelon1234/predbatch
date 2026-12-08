@@ -1,0 +1,41 @@
+% End-to-end performance section. Uses Table~\ref{tab:main-results},
+% Figure~\ref{fig:latency-cdf}, and Figure~\ref{fig:latency-by-length}.
+
+\section{End-to-End Performance}
+\label{sec:evaluation}
+
+\paragraph{Setup.} We serve FP16 Vicuna-13B-v1.5 on one A100 (40\,GB) with our
+modified vLLM, using chunked prefill, prefix caching, at most 16 concurrent
+sequences, and greedy decoding with a 2{,}048-token output limit. Requests are
+drawn from the held-out test split (Section~\ref{sec:length-prediction}) and
+arrive as a Poisson process at 2~requests/s. Each configuration runs on three
+workloads of 200 requests with different prompt samples and arrival times. We
+compare against stock vLLM's first-come-first-served scheduler. Both use
+asynchronous scheduling, vLLM's default, which overlaps scheduling with GPU
+execution. Our scheduler uses the final-layer length predictor, a lease of
+eight decode steps, and an 80\% preemption cutoff.
+
+\paragraph{Results.} Table~\ref{tab:main-results} summarizes the results. Our
+scheduler reduces mean time to first token from 3.62~s to 0.15~s, because new
+requests no longer wait behind long-running ones. Median end-to-end latency falls
+by 34\% and mean latency by 14\%, with 2\% higher throughput. These gains hold
+on all three workloads and grow with queueing: on the lightest workload, mean
+latency improves by 3\%, and on the two busier ones by 19\% and 22\%.
+
+The improvement is not free. Figure~\ref{fig:latency-cdf} shows that our
+scheduler finishes most requests sooner, but its slowest requests finish later:
+p95 and p99 latency rise by 10\% and 12\%. Figure~\ref{fig:latency-by-length}
+shows who pays. Replies under 100 tokens become 3.4$\times$ faster (5.5~s to
+1.6~s), replies of 300 to 1{,}000 tokens are unaffected, and the few replies
+longer than 1{,}000 tokens are about 15\% slower. This is the expected trade-off
+of shortest-job-first scheduling: long requests yield to short ones and are
+sometimes preempted, which also raises their per-token latency (p95 TPOT).
+Several of the slowest requests are runaway generations that the predictor
+underestimates (Section~\ref{sec:served-accuracy}).
+
+\paragraph{Asynchronous scheduling.} Asynchronous scheduling helps both
+schedulers. For ours it also lowers the number of preemptions (from 241 to 147
+on one workload), likely because faster steps leave fewer requests waiting to
+displace running ones. Without it, our scheduler still reduces time to first
+token but improves mean latency by only 2\% over synchronous stock vLLM, so we
+use asynchronous scheduling throughout.

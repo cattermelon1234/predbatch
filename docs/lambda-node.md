@@ -21,13 +21,15 @@ git pull --ff-only
 bash scripts/setup_node.sh
 ```
 
-The setup script is safe to rerun and skips finished steps. It:
+The setup script reuses existing artifacts and reconciles dependencies with the
+checked-in Linux x86-64/Python 3.12/CUDA 13.2 locks. Use a compatible driver. It:
 
 1. Adds `source .../scripts/node_env.sh` to `~/.bashrc`.
 2. Installs `uv` if it is missing.
 3. Recreates `.venv` only if its interpreter is gone. Then it installs the
-   bundled `third_party/vllm` with precompiled kernels if that is not what
-   `.venv` imports.
+   runtime lock and the bundled `third_party/vllm` with pinned precompiled kernels
+   if that is not what `.venv` imports. Its isolated build uses the build lock;
+   `uv pip check` validates the resulting runtime dependencies.
 4. Exports `data/vicuna13b-test-any-turn.jsonl` if it is missing. This step
    needs a Hugging Face account with access to
    [LMSYS-Chat-1M](https://huggingface.co/datasets/lmsys/lmsys-chat-1m). If you

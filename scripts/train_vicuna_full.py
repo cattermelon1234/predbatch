@@ -154,8 +154,7 @@ def save_head(path, tensors, train, validation, device, layer=None):
         "dropout": str(DROPOUT),
     }
     if layer is not None:
-        # Serving accepts only contract 1, which means final RMSNorm input. An intermediate-layer
-        # head must be rejected there until the scheduler can supply that block's states.
+        # Contract 2 selects the raw residual state after the specified decoder block.
         metadata |= {"contract_version": "2", "hidden_layer": str(layer)}
     save_file(
         dict(

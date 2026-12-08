@@ -1,0 +1,6 @@
+# Bundled fork runtime; install the editable engine separately after this lock.
+# Python 3.12, Linux x86-64, CUDA 13.2.
+-r requirements-vllm-common.in
+-r third_party/vllm/requirements/cuda.txt
+torch==2.14.0+cu132
+transformers==5.24.1

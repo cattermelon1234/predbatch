@@ -4,7 +4,7 @@
 # the trained MLP (lease-mlp). Lease runs log predictions vs. served lengths.
 #
 # Run on the GPU node, with third_party/vllm installed in the active env:
-#   bash scripts/run_lease_replay.sh            # all configs
+#   bash scripts/run_lease_replay.sh            # FCFS and three oracle configs
 #   bash scripts/run_lease_replay.sh lease-80   # just one
 #   bash scripts/run_lease_replay.sh fcfs-sync lease-mlp lease-80
 #   bash scripts/run_lease_replay.sh lease-mlp-aging lease-mlp-early lease-mlp-aging-early
@@ -26,7 +26,7 @@ VLLM_FORK="${VLLM_FORK:-$PROJECT_ROOT/third_party/vllm}"
 if [[ ! -f "$VLLM_FORK/examples/length_aware/oracle_replay.py" ||
       ! -f "$VLLM_FORK/vllm/v1/core/sched/length_aware_scheduler.py" ]]; then
   echo "Missing length-aware vLLM source at $VLLM_FORK." >&2
-  echo "Import it using docs/repository-layout.md, or set VLLM_FORK to your checkout." >&2
+  echo "Use a complete clone of this repository, or set VLLM_FORK to your checkout." >&2
   exit 1
 fi
 VLLM_FORK="$(cd -- "$VLLM_FORK" && pwd)"

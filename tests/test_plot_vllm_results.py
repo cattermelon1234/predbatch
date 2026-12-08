@@ -169,6 +169,27 @@ class PlotDataTests(unittest.TestCase):
                 path.write_text(log_line(first) + log_line(second))
                 self.assertEqual(load_server_log(path)[1]["elapsed_s"], 10)
 
+    def test_server_log_with_finished_requests(self):
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "server.log"
+            path.write_text(
+                log_line().replace("GPU KV cache", "Finished: 20 reqs, GPU KV cache")
+                + log_line("11-29 00:38:25", running=1, kv=4.1).replace(
+                    "GPU KV cache", "Finished: 0 reqs, GPU KV cache"
+                )
+                + log_line("11-29 00:38:35")
+            )
+            rows = load_server_log(path)
+        self.assertEqual([row["elapsed_s"] for row in rows], [0, 10, 20])
+        self.assertEqual(rows[0]["running"], 8)
+        self.assertEqual(rows[0]["waiting"], 0)
+        self.assertEqual(rows[0]["prompt_tokens_s"], 163.6)
+        self.assertEqual(rows[0]["generation_tokens_s"], 442.1)
+        self.assertEqual(rows[0]["kv_usage_percent"], 18.7)
+        self.assertEqual(rows[0]["prefix_hit_percent"], 4.8)
+        self.assertEqual(rows[1]["running"], 1)
+        self.assertEqual(rows[1]["kv_usage_percent"], 4.1)
+
     def test_concurrency_processes_simultaneous_start_and_finish_together(self):
         times, counts = concurrency_curve(
             [

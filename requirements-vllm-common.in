@@ -1,0 +1,11 @@
+# Shared prompt export, analysis, and predictor runtime dependencies.
+datasets==5.2.0
+fschat==0.2.36
+huggingface-hub==2.5.0
+matplotlib==3.11.2
+numpy==2.3.5
+pandas==3.1.1
+pyarrow==26.0.1
+safetensors==0.8.0
+sentencepiece==0.2.3
+torchcodec==0.17.0+cu132

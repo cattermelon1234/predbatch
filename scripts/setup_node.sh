@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Prepare a fresh Lambda GPU node that mounts the shared filesystem. Safe to rerun:
-# each step is skipped when its result already exists.
+# artifacts are reused and dependencies are reconciled with the pinned locks.
 #   bash scripts/setup_node.sh
 set -euo pipefail
 
@@ -33,6 +33,7 @@ if ! .venv/bin/python -V >/dev/null 2>&1; then
 fi
 # shellcheck disable=SC1091
 source .venv/bin/activate
+uv pip install -r requirements-vllm-fork.txt
 vllm_ready() {
   (cd / && python - "$PROJECT_ROOT" <<'PY'
 import sys
@@ -55,9 +56,13 @@ if ! vllm_ready 2>/dev/null; then
   VLLM_VERSION_OVERRIDE=0.0.0+predbatch \
   VLLM_USE_PRECOMPILED=1 \
   VLLM_PRECOMPILED_WHEEL_COMMIT=87d2ad0e7e80d84105cc927efe0e1af77fd1c70c \
-    uv pip install -e ./third_party/vllm --torch-backend=auto
+  VLLM_PRECOMPILED_WHEEL_VARIANT=cu132 \
+    uv pip install --no-deps --build-constraint requirements-vllm-build.txt \
+      --extra-index-url https://download.pytorch.org/whl/cu132 \
+      --index-strategy unsafe-best-match \
+      -e ./third_party/vllm
 fi
-uv pip install -q fschat sentencepiece datasets pandas matplotlib
+uv pip check
 vllm_ready
 python -c "import fastchat"
 

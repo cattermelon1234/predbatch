@@ -7,7 +7,7 @@ The earlier first-turn pilot used natural EOS termination, a 512-token ceiling, 
 Copy the updated `scripts/plot_vllm_results.py` to the node, then run from the repository with the environment active:
 
 ```bash
-python -m pip install matplotlib
+python -m pip install matplotlib==3.11.2
 python scripts/plot_vllm_results.py \
   runs/vicuna-baseline/fcfs-r2-s42.json \
   --output-cap 512 \

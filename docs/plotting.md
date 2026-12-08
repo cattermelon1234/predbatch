@@ -5,7 +5,7 @@ Use the standalone `scripts/plot_vllm_results.py` script on the node or on a lap
 In the active Python environment:
 
 ```bash
-python -m pip install matplotlib
+python -m pip install matplotlib==3.11.2
 
 python scripts/plot_vllm_results.py \
   runs/vicuna-baseline/fcfs-any-turn-r2-s42-cap2048.json \
@@ -47,6 +47,9 @@ Distributions and request plots include successful requests only. Failed request
 The request timeline shows client-observed HTTP activity. It is not a trace of GPU batch execution or the server's running-request queue. It does not include the initial probe or warmup requests, which are outside the saved main-run request arrays.
 
 Server-log plots cover the entire supplied file, including any warmup or idle periods. Their x-axis starts at the first matching server metric sample. They are not automatically synchronized to the client benchmark. Log throughput values are interval averages as reported by vLLM, not instantaneous token timestamps. The default selects engine 0; use `--engine 1` for another engine.
+
+Both the stock log format and the fork's format with a `Finished: … reqs` field
+between waiting requests and KV usage are supported.
 
 KV usage is the fraction of vLLM's managed KV block pool in use, not GPU compute utilization or total VRAM usage. Prefix-cache hit rate has a separate denominator even though both are percentages.
 
